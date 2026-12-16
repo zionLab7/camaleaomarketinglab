@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2026-12-16 — Reels narrados
+
+- Voz opcional por API, trilha instrumental local e efeitos de transição.
+- Roteiro revisado antes de animar. Uma correção automática de vídeo fica reservada para defeitos visuais comprovados.
+- Tokens por peça e estimativa das duas janelas de uso da conta.
+
 ## 2026-12-16 — consumo e retomada
 
 - Indicadores de uso do Codex, consulta sob demanda e retomada automática ou manual dos trabalhos interrompidos pela cota.

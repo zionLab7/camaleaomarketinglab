@@ -225,7 +225,10 @@ def seo_score(item: dict) -> int:
 def dashboard(db: sqlite3.Connection) -> dict:
     from secret_store import setting
     content = [row_dict(r) for r in db.execute("SELECT c.*,EXISTS(SELECT 1 FROM article_art a WHERE a.content_id=c.id) AS has_cover FROM content c ORDER BY updated_at DESC LIMIT 100")]
+    from metrics_view import read
+    usage=read(DB_PATH.parent)
     for item in content:
+        item['piece_usage']=usage.get(item['id'])
         item["seo_score"] = seo_score(item)
         media_name = f"{item['kind']}-{item['id']}.{'mp4' if item['kind'] == 'reel' else 'jpg'}"
         item["media_url"] = f"/api/media/{media_name}" if item["kind"] in {"post", "reel"} and (DB_PATH.parent / "media" / media_name).exists() else None
@@ -273,6 +276,7 @@ def dashboard(db: sqlite3.Connection) -> dict:
                 {"name": "E-mail", "status": "connected" if mail_connected else "pending", "detail": "Relatório semanal por SMTP" if mail_connected else "Servidor SMTP ou provedor da marca"},
             ],
             "settings": {"codex":__import__("editorial").status(db),"google_key_set": bool(db.execute("SELECT 1 FROM settings WHERE name='google_service_account'").fetchone()),
+                         "reel_voice": setting(db,"reel_voice","off"),
                          "openai_key_set": bool(db.execute("SELECT 1 FROM settings WHERE name='openai_api_key'").fetchone()),
                          "openai_mode": setting(db, "openai_mode", "subscription"),
                          "openai_model": setting(db, "openai_model", "gpt-5-mini"),
@@ -674,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                     audit(db,'admin','credential.rotate','google','Credencial de integração validada e criptografada; valor oculto')
                 self.send_json({'ok':True,'verified':verified})
             elif path == "/api/settings/openai":
-                from secret_store import put_secret, put_setting
+                from secret_store import put_secret, put_setting, setting
                 key = data.get("key", "")
                 mode = data.get("mode", "subscription")
                 model = clean(data.get("model", "gpt-5-mini"), 80)
@@ -692,6 +696,11 @@ class Handler(BaseHTTPRequestHandler):
                         audit(db, "admin", "credential.remove", "openai", "Chave removida")
                     if mode == "api" and not db.execute("SELECT 1 FROM settings WHERE name='openai_api_key'").fetchone():
                         raise ValueError("Cadastre uma chave antes de ativar a API")
+                    voice="off" if data.get("clear") else data.get("reel_voice",setting(db,"reel_voice","off"))
+                    if voice not in ("off","marin","cedar"):raise ValueError("Voz inválida")
+                    if voice!="off" and not db.execute("SELECT 1 FROM settings WHERE name='openai_api_key'").fetchone():
+                        raise ValueError("Salve a chave da API antes de ativar a voz.")
+                    put_setting(db, "reel_voice", voice)
                     put_setting(db, "openai_mode", mode)
                     put_setting(db, "openai_model", model)
                     audit(db, "admin", "settings.update", "openai", f"Modo {mode}; modelo {model}")

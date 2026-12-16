@@ -107,6 +107,17 @@ def radar():
 
 
 def editorial(kind: str):
+    if kind != "blog":return _editorial(kind)
+    import piece_meter
+    with connect() as db:
+        from secret_store import setting
+        enabled=setting(db,"openai_mode","subscription")=="subscription"
+    if not enabled:return _editorial(kind)
+    piece_meter.begin(None)
+    try:return _editorial(kind)
+    finally:piece_meter.end()
+
+def _editorial(kind: str):
     if kind not in {"post", "blog"}:
         raise ValueError("Tipo editorial inválido")
     if kind=='post':
@@ -149,6 +160,8 @@ def editorial(kind: str):
         with connect() as db:record_job(db,'editorial_blog','ok','Sem pauta nova verificada para esta rodada')
         return
     official_text, source_digest = official_context()
+    import piece_meter
+    if plan:piece_meter.bind(hashlib.sha256(json.dumps([plan,source_digest],sort_keys=True).encode()).hexdigest())
     schema = {"type": "object", "additionalProperties": False,
               "required": ["title", "channel", "summary", "body", "source_url"],
               "properties": {"title": {"type": "string"}, "channel": {"type": "string", "enum": ["Instagram", "Blog"]},
@@ -251,6 +264,7 @@ def editorial(kind: str):
         audit(db, "api" if mode == "api" else "codex", "content.create", f"content:{cur.lastrowid}", "Proposta editorial aguardando aprovação humana")
         audit(db, "worker", "content.source_snapshot", f"content:{cur.lastrowid}", f"{now()[:10]} SHA-256 {source_digest}")
         record_job(db, f"editorial_{kind}", "ok", f"Conteúdo {cur.lastrowid} enviado para aprovação")
+    piece_meter.attach(cur.lastrowid)
     print(f"Editorial {kind}: conteúdo {cur.lastrowid} aguardando aprovação")
 
 

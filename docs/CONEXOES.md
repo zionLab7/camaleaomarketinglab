@@ -20,6 +20,20 @@ sh scripts/connect_codex.sh
 
 O script preserva uma sessão existente e verifica a gravação no volume. Para Portainer, use o [guia com os comandos individuais](IA.md). Autorize o dispositivo na conta da empresa. Confira o modelo disponível e sua cota. O painel exibe a última verificação de login, refeita a cada dez minutos quando o executor está livre. Atualizar o estado lê a última verificação gravada. Login confirmado não implica disponibilidade de créditos.
 
+### Narração de Reels
+
+A voz começa desligada, inclusive em instalações que já têm uma chave. A trilha instrumental e os efeitos de transição são criados no servidor. Para habilitar a narração em Reels educativos, use uma marca com idioma pt-BR.
+
+1. Em **Conexões**, selecione **Marin** ou **Cedar**. Mantenha **Geração de texto** em **Assinatura ChatGPT / Codex** para usar a chave só na voz.
+2. Salve a chave da empresa no campo de API. Não é preciso escolher o modelo de voz. O servidor envia o roteiro falado e as instruções de interpretação para o modelo `gpt-realtime-2.1-mini` pela API da OpenAI. O projeto da chave precisa de acesso ao modelo e saldo. Cada geração pode ter custo, inclusive uma tomada descartada.
+3. Confira a voz e a sincronização em **Estúdio**. A legenda de uma peça narrada identifica a voz gerada por IA. A publicação exige aprovação humana.
+
+O diretor decide quando a explicação ajuda a entender a ação. O sistema valida roteiro e duração antes da animação. Se a transcrição divergir ou a fala não couber, a produção para para revisão. O executor reutiliza uma gravação idêntica por até sete dias. Arquivos antigos são removidos ao gerar uma nova voz. Para parar novas chamadas, escolha **Desligada**. Isso preserva os vídeos existentes.
+
+### Consumo por peça
+
+Abra **Ver consumo** no cartão. O total soma entradas e saídas registradas pelo Codex. As entradas reutilizadas já estão incluídas. As variações de cinco horas e da semana são estimativas em pontos percentuais da conta compartilhada. Renovação de janela, ausência de dados ou atividade simultânea limitam a medição. A cobrança de voz fica separada. O histórico anterior à atualização não é reconstruído.
+
 ## 3. Google e Meta
 
 | Recurso | O que configurar | Como verificar |

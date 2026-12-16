@@ -60,6 +60,31 @@ def source_key(url):
     return (value.scheme,value.netloc,value.path.rstrip('/'),value.query)
 
 
+VIDEO_DEFECTS=('corte','sobreposicao','ilegivel','movimento_incorreto','quadro_ausente')
+
+def role_schema(role,kind):
+    base=SCHEMAS[role]
+    if kind!='reel':return base
+    extra={'seo-editor':dict(scene_review=TEXT),
+           'motion-director':dict(narration=TEXTS,block_reason=TEXT),
+           'reviewer':dict(video_defect={'type':'string','enum':['nenhum',*VIDEO_DEFECTS]})}
+    return obj({**base['properties'],**extra[role]}) if role in extra else base
+
+def needs_new_video(review,render):
+    return bool(render.get('files') and review.get('verdict')=='revise' and review.get('issues')
+                and review.get('video_defect') in VIDEO_DEFECTS)
+
+def apply_audio(spec,director,speaker):
+    if director.get('block_reason','').strip():
+        raise ValueError('Revisar roteiro antes de animar. '+director['block_reason'][:140])
+    lines=director.get('narration',[]) if speaker!='off' else []
+    if not lines:return
+    if len(lines)!=len(spec['scenes']) or any(not t.strip() or len(t)>150 or
+        t.strip().casefold()==scene['title'].strip().casefold() for scene,t in zip(spec['scenes'],lines)):
+        raise ValueError('Escreva uma explicação curta por cena sem repetir o título.')
+    spec.update(narration=lines,speaker=speaker)
+    spec['caption']+='\n\nNarração gerada por IA.'
+
 class CodexRunner:
     """Use subscription auth. Keys and application configuration never enter the child env."""
     def __init__(self):
@@ -82,7 +107,7 @@ class CodexRunner:
         from jsonschema import validate
         import editorial
         skill=ENGINE/'.agents'/'skills'/f'cml-{role}'/'SKILL.md'
-        schema=SCHEMAS[role]
+        schema=role_schema(role,payload.get('context',{}).get('kind'))
         if role=='strategist':
             schema=obj({**schema['properties'],'format':{'type':'string','enum':[payload['context']['kind']]}})
         if role=='seo-editor' and payload['context']['kind'] in ('post','carousel'):
@@ -257,12 +282,14 @@ def render_piece(spec,kind,content_id,work):
         checked=subprocess.run([str(cli),'check',str(work),'--json'],capture_output=True,text=True,timeout=100,env=env)
         if checked.returncode or not json.loads(checked.stdout)['ok']:
             raise ValueError('Reel não passou na conferência de renderização')
+        from narrator import soundtrack
+        track=soundtrack(spec,content_id,work)
         raw=work/'raw.mp4'
         subprocess.run([str(cli),'render',str(work),'--workers','1','--quality','looks','--output',str(raw)],
                        check=True,capture_output=True,timeout=360,env=env)
         dst=media/f'reel-{content_id}.mp4'
-        subprocess.run(['ffmpeg','-v','error','-nostdin','-y','-i',str(raw),'-c:v','copy','-af',
-                        f"afade=t=out:st={spec['duration']-1.2}:d=1.2",'-c:a','aac','-b:a','192k','-movflags','+faststart',str(dst)],
+        subprocess.run(['ffmpeg','-v','error','-nostdin','-y','-i',str(raw),'-i',str(track),'-map','0:v:0','-map','1:a:0',
+                        '-c:v','copy','-af','loudnorm=I=-15:TP=-1.5:LRA=7','-ar','48000','-ac','2','-c:a','aac','-b:a','192k','-movflags','+faststart',str(dst)],
                        check=True,capture_output=True,timeout=60)
         probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(dst)]))
         video=next(s for s in probe['streams'] if s['codec_type']=='video')
@@ -273,7 +300,7 @@ def render_piece(spec,kind,content_id,work):
             raise ValueError('O vídeo precisa de H.264 e trilha AAC')
         technical={'width':1080,'height':1920,'duration':float(probe['format']['duration']),
                    'video_codec':video['codec_name'],'audio_codec':audio['codec_name'],
-                   'fps':video['r_frame_rate'],'soundtrack':'faixa silenciosa; adicione trilha licenciada antes da aprovação se desejar',
+                   'fps':video['r_frame_rate'],'soundtrack':'Trilha original','voice':spec.get('speaker','off'),
                    'composition_check':'pass'}
         files.append(dst)
         for i,scene in enumerate(spec['scenes']):
@@ -315,9 +342,13 @@ def execute(run_id,runner=None,renderer=render_piece):
                 cid=run['content_id']
             state['context']['scheduled_at']=db.execute('SELECT scheduled_at FROM content WHERE id=?',(cid,)).fetchone()[0]
             db.execute("UPDATE creative_runs SET status='running',error='',updated_at=? WHERE id=?",(now(),run_id))
+            from secret_store import setting
+            speaker=setting(db,'reel_voice','off') if __import__('brand').get()['locale']=='pt-BR' else 'off'
+        import piece_meter
+        live=runner is None
+        if live:piece_meter.begin(cid)
         try:
             import editorial
-            live=runner is None
             runner=runner or CodexRunner()
             if live:
                 editorial.prepare(state,runner,run['kind']=='auto')
@@ -329,6 +360,15 @@ def execute(run_id,runner=None,renderer=render_piece):
                     if role=='motion-director' and context['kind']!='reel':
                         return {}
                     payload={'context':context,'previous':{k:output[k] for k in deps if k in output},'revision_feedback':s['feedback'] if role not in {'analyst','strategist','researcher'} else []}
+                    if context['kind']=='reel':
+                        if role=='seo-editor':
+                            payload['preflight']='Confira fontes, promessa, explicação, direção e convite. Liste correções para o diretor em scene_review ou use texto vazio.'
+                        if role=='motion-director':
+                            payload['previous']['seo-editor']=output['seo-editor']
+                            payload['audio_mode']='auto' if speaker!='off' else 'off'
+                            if s['round']:payload['preserve']=output.get('motion-director',{})
+                        if role=='reviewer':
+                            payload['visual_rule']='video_defect só para falha visual grave comprovada. Identifique o quadro e a correção em issues. Ajustes de áudio, legenda ou conteúdo usam nenhum. Não alegue ter ouvido a faixa.'
                     if role=='analyst':
                         payload={'aggregate_events':context['aggregate_events'],'commercial_learning':context['commercial_learning'],'feedback':context['feedback'],'limitations':context['limits']}
                     if role=='copywriter':
@@ -346,7 +386,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                         payload['motion_contract']='Escolha image para cenas photo (fotografia) ou road (ilustração) entre os nomes de arquivo do catálogo. Use ao menos uma cena com imagem; respeite os elementos pedidos no brief. Para fear, words, question, count e cta, use image vazio. Não altere o sentido da copy. Títulos preferencialmente até 45 caracteres e sub até 80; no máximo 14 a 16 palavras visíveis em uma cena de 4 segundos. Encurte as perguntas, sem colocar frases de seis linhas. Use 4 cenas de 5 segundos, 20 segundos totais, com ação contínua e transformação visual que explique a resposta, sem lacunas. O CTA deve citar o CTA configurado da marca e o link da bio.'
                     skill=ENGINE/'.agents'/'skills'/f'cml-{role}'/'SKILL.md'
                     skill_hash=hashlib.sha256(skill.read_bytes()).hexdigest()
-                    key=digest({'brand':__import__('brand').direction(),'input':payload,'skill':skill_hash,'schema':SCHEMAS[role]});round_number=s['round'] if role not in {'analyst','strategist','researcher'} else 0
+                    key=digest({'brand':__import__('brand').direction(),'input':payload,'skill':skill_hash,'schema':role_schema(role,context['kind'])});round_number=s['round'] if role not in {'analyst','strategist','researcher'} else 0
                     with connect() as db:
                         old=db.execute('SELECT * FROM creative_steps WHERE run_id=? AND stage=? AND round=?',(run_id,role,round_number)).fetchone()
                         if old and old['status']=='done' and old['input_hash']==key:
@@ -362,6 +402,11 @@ def execute(run_id,runner=None,renderer=render_piece):
                     value=({'verdict':'revise','score':0,'issues':[output['render']['error']],
                             'summary':'Render precisa de correção antes da inspeção visual.'}
                            if role=='reviewer' and output['render'].get('error') else context['analysis'] if live and role=='analyst' else context['decision'] if live and role=='strategist' else runner(role,payload,images=images))
+                    if role=='motion-director' and s['round'] and role in output:
+                        prior=output[role]
+                        value['narration']=prior.get('narration',[])
+                        if [(x['start'],x['duration'],x['title'],x['sub']) for x in prior['scenes']]!=[(x['start'],x['duration'],x['title'],x['sub']) for x in value['scenes']]:
+                            raise ValueError('A correção visual alterou o roteiro. Revisão humana necessária.')
                     if role=='strategist':
                         value['format']=context['kind']
                     if role=='researcher':
@@ -392,6 +437,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                 spec['caption']=clean_caption(output['seo-editor']['caption'])
                 if context['kind']=='reel':
                     spec.update(scenes=[dict(scene) for scene in output['motion-director']['scenes']],duration=output['motion-director']['duration'])
+                    apply_audio(spec,output['motion-director'],speaker)
                 else:
                     spec['slides']=[dict(x) for x in spec['slides']]
                     editor=output['seo-editor']
@@ -446,6 +492,7 @@ def execute(run_id,runner=None,renderer=render_piece):
 
             def decide(s):
                 review=s['outputs']['reviewer']
+                if s['context']['kind']=='reel' and not needs_new_video(review,s['outputs']['render']):return 'finish'
                 return 'finish' if review['verdict']=='pass' or s['round']>=1 else 'revise'
 
             def revise(s):
@@ -466,7 +513,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                     db.execute("UPDATE creative_runs SET status=?,stage='finished',state_json=?,updated_at=? WHERE id=?",
                                ('review' if passed else 'needs_attention',json.dumps(s,ensure_ascii=False),now(),run_id))
                     audit(db,'creative-team','creative.complete',f'content:{cid}',
-                          'Render revisado; aguardando aprovação humana' if passed else 'Revisão solicitou ajustes; limite de duas rodadas atingido')
+                          'Render revisado; aguardando aprovação humana' if passed else 'Revisão solicitou ajustes. Consulte o parecer.')
                 return {'verdict':review['verdict']}
 
             graph=StateGraph(CreativeState)
@@ -480,7 +527,8 @@ def execute(run_id,runner=None,renderer=render_piece):
             graph.add_edge(START,names[0])
             for left,right in zip(names,names[1:]):graph.add_edge(left,right)
             graph.add_conditional_edges('reviewer',decide,{'finish':'finish','revise':'revise'})
-            graph.add_edge('revise','copywriter');graph.add_edge('finish',END)
+            graph.add_conditional_edges('revise',lambda s:'motion-director' if s['context']['kind']=='reel' else 'copywriter',{'motion-director':'motion-director','copywriter':'copywriter'})
+            graph.add_edge('finish',END)
             final=graph.compile().invoke(state,{'recursion_limit':30})
             if live and final['verdict']=='pass':
                 try:
@@ -494,6 +542,8 @@ def execute(run_id,runner=None,renderer=render_piece):
                 db.execute("UPDATE creative_runs SET status='failed',error=?,updated_at=? WHERE id=?",(message,now(),run_id))
                 audit(db,'creative-team','creative.failed',f'run:{run_id}',message)
             raise RuntimeError(message) from None
+        finally:
+            if live:piece_meter.end()
 
 
 def process_next():

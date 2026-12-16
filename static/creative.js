@@ -2,7 +2,20 @@
 const creativeStatus={cancelled:'Arquivado',queued:'Na fila',running:'Em criação',review:'Aguardando você',needs_attention:'Precisa de ajuste',failed:'Interrompido'};
 const roleName=id=>state.data?.creative?.roles.find(x=>x.id===id)?.name||({render:'Renderização',finished:'Concluído'})[id]||id;
 
+function appendUsage(parent,item){
+  const u=item.piece_usage;
+  if(u){
+    const box=node('details','growth-note'), num=n=>Number(n).toLocaleString('pt-BR');
+    const limit=n=>n==null?'sem leitura':n===0?'sem avanço visível':'+'+num(n)+' p.p.';
+    box.append(node('summary','',num(u.inputs+u.outputs)+' tokens registrados'+(u.partial?' · parcial':'')+' · Ver consumo'));
+    box.append(node('p','',num(u.inputs)+' de entrada, incluindo '+num(u.cached)+' reutilizados em cache. '+num(u.outputs)+' de saída em '+num(u.calls)+' chamadas.'));
+    box.append(node('p','','Variação estimada da conta · 5 horas '+limit(u.h)+' · Semana '+limit(u.w)));
+    box.append(node('small','','A conta é compartilhada. Outras tarefas podem influenciar a variação em pontos percentuais. Renovações e leituras ausentes impedem o cálculo. Só entram chamadas com registro de uso.'));
+    parent.append(box);
+  }
+}
 function appendCreativeMedia(parent,item){
+  appendUsage(parent,item);
   const files=item.creative_media?.files||[];
   if(!files.length)return;
   const wrap=node('div','creative-preview');

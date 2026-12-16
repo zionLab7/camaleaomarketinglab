@@ -69,7 +69,7 @@ Nenhuma senha de rede social é solicitada pelo aplicativo. Tokens/chaves de int
 - Hospedagem, domínio, serviços externos e limites de uso são responsabilidade do operador. Open source não significa créditos gratuitos em serviços de terceiros.
 - Codex usa login oficial da conta que opera a instalação, sujeito a elegibilidade e limites. **Não transforma assinatura em API gratuita**, não compartilha contas e não troca silenciosamente para API paga.
 - A equipe social usa Codex. A API OpenAI opcional atende artigos; não gera imagens nem substitui o executor social nesta versão.
-- Reels são renderizados localmente a partir dos elementos da biblioteca. Vêm com faixa silenciosa, sem voz ou trilha musical. Não há geração automática de fotografia/vídeo por IA.
+- Reels são renderizados localmente a partir dos elementos da biblioteca. O servidor compõe a trilha e os efeitos. A [narração opcional em português brasileiro](docs/CONEXOES.md#narração-de-reels) usa uma chave da empresa e tem cobrança separada. Não há geração automática de fotografia/vídeo por IA.
 - Google pode atrasar dados; o painel consulta métricas a cada seis horas e a planilha a cada cinco minutos. Não promete atribuição causal ou cobertura de 100% das visitas.
 - Qualificação e pagamento são informados por uma pessoa. Horários alternados são hipóteses editoriais, não prova de experimento causal aleatório.
 - Esta é a primeira edição pública extraída de uma aplicação interna. Integrações foram exercitadas com testes e APIs simuladas; cada instalação precisa validar seus próprios acessos antes da publicação real.

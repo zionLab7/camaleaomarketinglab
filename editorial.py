@@ -49,7 +49,7 @@ def blocked(*values):
 
 def check_piece(spec):
     if blocked(
-        *(spec.get(k, "") for k in ("title", "caption", "slides", "scenes", "alt"))
+        *(spec.get(k, "") for k in ("title", "caption", "slides", "scenes", "alt", "narration"))
     ):
         raise ValueError(RULE)
 
@@ -659,6 +659,8 @@ def usage(role, model, raw):
         ]
         if not all(type(v) is int and v >= 0 for v in values):
             continue
+        import piece_meter
+        piece_meter.add(dict(zip(("input_tokens","cached_input_tokens","output_tokens"),values)))
         with connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS codex_usage(day TEXT,stage TEXT,model TEXT,calls INTEGER,
                         input INTEGER,cached INTEGER,output INTEGER,PRIMARY KEY(day,stage,model))""")

@@ -251,10 +251,17 @@ class AppFlow(unittest.TestCase):
         self.assertTrue(data["settings"]["openai_key_set"])
         self.assertEqual(data["settings"]["openai_mode"], "api")
         self.assertNotIn(fake_key, json.dumps(data))
+        self.assertEqual(data["settings"]["reel_voice"], "off")
+        self.assertEqual(self.request("POST", path, {"reel_voice":"marin","mode":"subscription"}, cookie, csrf)[0],200)
+        settings=self.request("GET","/api/dashboard",cookie=cookie)[1]["settings"]
+        self.assertEqual((settings["openai_mode"],settings["reel_voice"]),("subscription","marin"))
         self.assertEqual(self.request("POST", path, {"clear": True, "mode": "api", "model": "gpt-5-mini"}, cookie, csrf)[0], 200)
         data = self.request("GET", "/api/dashboard", cookie=cookie)[1]
         self.assertFalse(data["settings"]["openai_key_set"])
         self.assertEqual(data["settings"]["openai_mode"], "subscription")
+
+        self.assertEqual(data["settings"]["reel_voice"],"off")
+        self.assertEqual(self.request("POST",path,{"reel_voice":"cedar"},cookie,csrf)[0],400)
 
     def test_instagram_outbox_publishes_once_after_approval(self):
         import instagram_publish

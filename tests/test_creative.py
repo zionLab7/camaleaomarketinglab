@@ -72,14 +72,18 @@ class CreativeFlow(unittest.TestCase):
         runner=Live()
         sources=[dict(title='Pergunta',claim='Observação',question='Como começar?',url='https://example.org/a')]
         with patch.object(pipeline,'CodexRunner',return_value=runner),patch('editorial.research',return_value=sources),patch('artwork.curate') as curate:
-            for i in range(2):
+            samples=[{'period_start':'2026-01-01T00:00:01','groups':[]},
+                     {'period_start':'2026-01-01T01:30:00','groups':[]},
+                     {'period_start':'2026-01-01T01:31:00','groups':[{'count':10}]}]
+            for i,sample in enumerate(samples):
                 rid=self.queue('auto')
-                pipeline.execute(rid,renderer=self.render)
+                with patch('marketing_learning.summary',return_value=sample):
+                    pipeline.execute(rid,renderer=self.render)
+                self.assertEqual(runner.calls.count('analyst'),[1,1,2][i])
                 with app.connect() as db:
                     row=db.execute('SELECT kind,status FROM content WHERE creative_run_id=?',(rid,)).fetchone()
                     self.assertEqual(tuple(row),('post','review'))
-            self.assertEqual(runner.calls.count('analyst'),1)
-            self.assertEqual(curate.call_count,2)
+            self.assertEqual(curate.call_count,3)
 
     def test_codex_fallback_keeps_subscription_auth_and_private_environment(self):
         calls=[]

@@ -256,6 +256,11 @@ def prepare(state, runner, auto):
     inputs = {
         k: ctx[k] for k in ("measurements", "commercial_learning", "feedback", "aggregate_events", "limits")
     }
+    # The rolling 30-day filter changes every second. Key the analysis on its
+    # UTC day and actual aggregates, preserving the precise SQL boundary.
+    commercial = dict(inputs["commercial_learning"])
+    commercial["period_start"] = commercial.get("period_start", "")[:10]
+    inputs = dict(inputs, commercial_learning=commercial)
     signature = hashlib.sha256(
         json.dumps(
             [inputs, brand.direction(), (SKILLS / "cml-analyst" / "SKILL.md").read_text()], sort_keys=True

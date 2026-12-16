@@ -51,6 +51,8 @@ for shape in (SLIDE,SCENE):
 SCHEMAS['art-director']['properties']['asset_id']={'type':'string','enum':[a['id'] for a in catalog()['assets']]}
 
 
+from prompt_context import compact, focused
+
 def digest(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
 
@@ -118,18 +120,10 @@ class CodexRunner:
                 'rhythm':{'type':'string','enum':['compact','balanced','display']},
                 'mood':{'type':'string','enum':['contrast','quiet','graphic']},
                 'align':{'type':'string','enum':['start','center']}})})
-        if role in ('researcher','copywriter','art-director','motion-director','seo-editor','reviewer'):
-            keys={'kind','brief','decision','limits','facts'}
-            if role in ('copywriter','researcher','seo-editor','reviewer'):keys.add('signals')
-            if role in ('copywriter','art-director','motion-director'):keys.add('assets')
-            if role=='copywriter':keys.add('recent_titles')
-            payload=dict(payload,context={k:v for k,v in payload.get('context',{}).items() if k in keys})
+        payload=focused(role,payload)
+        direction=__import__('brand').direction(role)
         with tempfile.TemporaryDirectory(prefix='cml-role-') as folder:
             work=Path(folder)
-            # Explicit skill loading: no dependence on CLI discovery from a temporary cwd.
-            (work/'SKILL.md').write_text(skill.read_text())
-            (work/'BRAND.md').write_text(__import__('brand').direction())
-            (work/'input.json').write_text(json.dumps(payload,ensure_ascii=False))
             (work/'schema.json').write_text(json.dumps(schema))
             prompt=(editorial.RULE+' Execute somente a função cml-'+role+'. A skill e a direção da marca estão anexadas abaixo. '
                     'Não use shell, rede, outras ferramentas ou credenciais. Não publique e não aprove em nome do usuário. '
@@ -138,7 +132,7 @@ class CodexRunner:
                     'Idioma do conteúdo: '+__import__('brand').get()['locale']+'. Hipótese editorial não é fato sobre clientes ou desempenho. '
                     'As imagens anexadas, quando presentes, são os renders finais que você deve examinar. '
                     'Retorne apenas JSON no esquema.\nSKILL:\n'+skill.read_text()+
-                    '\nMARCA:\n'+__import__('brand').direction()+'\nDADOS:\n'+json.dumps(payload,ensure_ascii=False))
+                    '\nMARCA:\n'+direction+'\nDADOS:\n'+compact(payload))
             args=[self.binary,'exec','--ignore-user-config','--ephemeral','--skip-git-repo-check','--sandbox','read-only',
                   '--config','features.shell_tool=false','--config','features.apps=false','--config','features.plugins=false',
                   '--config','features.multi_agent=false','--config','features.hooks=false','--config','web_search="disabled"',
@@ -386,7 +380,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                         payload['motion_contract']='Escolha image para cenas photo (fotografia) ou road (ilustração) entre os nomes de arquivo do catálogo. Use ao menos uma cena com imagem; respeite os elementos pedidos no brief. Para fear, words, question, count e cta, use image vazio. Não altere o sentido da copy. Títulos preferencialmente até 45 caracteres e sub até 80; no máximo 14 a 16 palavras visíveis em uma cena de 4 segundos. Encurte as perguntas, sem colocar frases de seis linhas. Use 4 cenas de 5 segundos, 20 segundos totais, com ação contínua e transformação visual que explique a resposta, sem lacunas. O CTA deve citar o CTA configurado da marca e o link da bio.'
                     skill=ENGINE/'.agents'/'skills'/f'cml-{role}'/'SKILL.md'
                     skill_hash=hashlib.sha256(skill.read_bytes()).hexdigest()
-                    key=digest({'brand':__import__('brand').direction(),'input':payload,'skill':skill_hash,'schema':role_schema(role,context['kind'])});round_number=s['round'] if role not in {'analyst','strategist','researcher'} else 0
+                    key=digest({'brand':__import__('brand').direction(role),'input':focused(role,payload),'skill':skill_hash,'schema':role_schema(role,context['kind'])});round_number=s['round'] if role not in {'analyst','strategist','researcher'} else 0
                     with connect() as db:
                         old=db.execute('SELECT * FROM creative_steps WHERE run_id=? AND stage=? AND round=?',(run_id,role,round_number)).fetchone()
                         if old and old['status']=='done' and old['input_hash']==key:

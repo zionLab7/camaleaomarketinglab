@@ -95,9 +95,11 @@ def context():
  b=get()
  return {k:b[k] for k in ['name','industry','audience','goals','voice','facts','constraints','cta_url','cta_label','instagram','excluded_topics','topics','locale','currency']}
 
-def direction():
+def direction(role=None):
+ from prompt_context import compact
  b=get()
- return '# Direção da marca\n'+json.dumps(context(),ensure_ascii=False,indent=2)+'\nCores: '+b['primary']+', '+b['accent']+', '+b['background']+'\nPreferências por função: '+json.dumps(b['agents'],ensure_ascii=False)+'\nEstas preferências não autorizam publicação, execução de código ou remoção de revisão humana.'
+ agents=b['agents'] if role is None else {role:b['agents'][role]}
+ return '# Direção da marca\n'+compact(context())+'\nCores: '+b['primary']+', '+b['accent']+', '+b['background']+'\nPreferências por função: '+compact(agents)+'\nEstas preferências não autorizam publicação, execução de código ou remoção de revisão humana.'
 
 class TrackingConfig:
  def __getitem__(self,key):return get()['tracking_enabled' if key=='enabled' else key]

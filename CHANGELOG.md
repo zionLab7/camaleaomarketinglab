@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2026-12-16 — Contexto por agente
+
+- Cada função recebe a direção global da marca e suas próprias preferências. As skills curtas continuam completas.
+- O histórico completo permanece salvo. A retomada compara os dados relevantes de cada etapa e mantém as verificações de fontes, imagens e aprovação humana.
+- Blog e social enviam JSON compacto. Decisões idênticas da estratégia aparecem uma vez no pedido.
+
 ## 2026-12-16 — Reels narrados
 
 - Voz opcional por API, trilha instrumental local e efeitos de transição.

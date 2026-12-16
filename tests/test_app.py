@@ -108,7 +108,16 @@ class AppFlow(unittest.TestCase):
         self.assertEqual(self.request("POST", f"/api/content/{cid}/approve", {}, cookie, csrf)[0], 409)
         self.assertEqual(self.request("POST", f"/api/content/{cid}/submit", {}, cookie, csrf)[0], 200)
         self.attach_reviewed_media(cid)
-        self.assertEqual(self.request("POST", f"/api/content/{cid}/approve", {}, cookie, csrf)[0], 200)
+        observed=[]
+        original=app.Handler.send_json
+        def check_commit(handler,data,*args,**kwargs):
+            if data.get("status")=="approved":
+                with app.connect() as other:
+                    observed.append(other.execute("SELECT status FROM content WHERE id=?",(cid,)).fetchone()[0])
+            return original(handler,data,*args,**kwargs)
+        with patch.object(app.Handler,'send_json',check_commit):
+            self.assertEqual(self.request("POST", f"/api/content/{cid}/approve", {}, cookie, csrf)[0], 200)
+        self.assertEqual(observed,['approved'])
         expires = int(time.time()) + 300
         signed = app.instagram_media_signature(cid, expires)
         media = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)

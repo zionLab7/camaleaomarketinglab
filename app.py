@@ -561,7 +561,7 @@ class Handler(BaseHTTPRequestHandler):
                         (event_type, source, clean(data.get("campaign"), 80), clean(data.get("lead_ref"), 80), value, now()))
                     db.execute("INSERT INTO webhook_receipts(external_id,event_id,received_at,payload_hash) VALUES(?,?,?,?)", (external_id, cur.lastrowid, now(), payload_hash))
                     audit(db, "webhook", "event.create", f"event:{cur.lastrowid}", f"{event_type}:{source}")
-                    return self.send_json({"id": cur.lastrowid, "duplicate": False}, 201)
+                return self.send_json({"id": cur.lastrowid, "duplicate": False}, 201)
             except (ValueError, TypeError, json.JSONDecodeError) as exc:
                 return self.error(400, str(exc))
         if path == "/api/login":
@@ -744,7 +744,7 @@ class Handler(BaseHTTPRequestHandler):
                     from editorial_calendar import reserve
                     reserve(db,cur.lastrowid)
                     audit(db, "admin", "content.create", f"content:{cur.lastrowid}", title)
-                    self.send_json({"id": cur.lastrowid}, 201)
+                self.send_json({"id": cur.lastrowid}, 201)
             elif path == "/api/events":
                 event_type = clean(data.get("event_type"), 30)
                 if event_type not in {"lead", "enrollment"}:
@@ -759,7 +759,7 @@ class Handler(BaseHTTPRequestHandler):
                     cur = db.execute("INSERT INTO events(event_type,source,campaign,lead_ref,value,occurred_at) VALUES(?,?,?,?,?,?)",
                         (event_type, source, clean(data.get("campaign"), 80), clean(data.get("lead_ref"), 80), value, now()))
                     audit(db, "admin", "event.create", f"event:{cur.lastrowid}", f"{event_type}:{source}")
-                    self.send_json({"id": cur.lastrowid}, 201)
+                self.send_json({"id": cur.lastrowid}, 201)
             elif path == "/api/jobs/radar":
                 if not RADAR_LOCK.acquire(blocking=False):
                     return self.error(409, "Radar já está em execução")
@@ -855,7 +855,8 @@ class Handler(BaseHTTPRequestHandler):
                         db.execute('INSERT INTO creative_feedback(content_id,action,note,created_at) VALUES(?,?,?,?)',
                                    (content_id,action,clean(data.get('reason'),500),now()))
                     audit(db, "admin", f"content.{action}", f"content:{content_id}", clean(data.get("reason"), 300) or row["title"])
-                    self.send_json({"id": content_id, "status": target})
+                # A client may fetch signed media as soon as it receives success.
+                self.send_json({"id": content_id, "status": target})
         except (ValueError, TypeError, json.JSONDecodeError, RuntimeError) as exc:
             self.error(400, str(exc))
 

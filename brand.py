@@ -19,7 +19,7 @@ DEFAULT={
  'website':'https://example.com','cta_url':'https://example.com/#contato','cta_label':'Falar com a equipe',
  'instagram':'@suaempresa','timezone':'America/Sao_Paulo','locale':'pt-BR','currency':'BRL',
  'primary':'#142C35','accent':'#C4F16C','background':'#F7F8F2','logo_asset':'',
- 'topics':['Dúvidas frequentes','Escolhas conscientes','Bastidores e processo','Próximo passo'],
+ 'excluded_topics':[], 'topics':['Dúvidas frequentes','Escolhas conscientes','Bastidores e processo','Próximo passo'],
  'sources':[],'feeds':[],'competitor_feeds':[],'allowed_hosts':[],
  'keywords':['serviço','cliente'],'agents':{r:'' for r in ROLES},
  'ga4_property_id':'','ga4_measurement_id':'','gtm_public_id':'','search_console_site':'',
@@ -63,7 +63,7 @@ def validate(raw):
  except Exception:raise ValueError('Fuso horário IANA inválido') from None
  if not re.fullmatch(r'[a-z]{2}-[A-Z]{2}',data['locale']) or not re.fullmatch(r'[A-Z]{3}',data['currency']):raise ValueError('Idioma ou moeda inválido')
  if data['logo_asset'] and not re.fullmatch(r'[a-z0-9-]{1,80}',data['logo_asset']):raise ValueError('Logo inválido')
- for k in ['topics','sources','feeds','competitor_feeds','allowed_hosts','keywords','instagram_times','blog_times']:
+ for k in ['excluded_topics','topics','sources','feeds','competitor_feeds','allowed_hosts','keywords','instagram_times','blog_times']:
   if not isinstance(data[k],list) or len(data[k])>30 or any(not isinstance(v,str) or len(v)>1000 for v in data[k]):raise ValueError('Lista inválida: '+k)
  for k in ['sources','feeds','competitor_feeds']:
   for url in data[k]:public_https(url)
@@ -93,7 +93,7 @@ def save(raw):
 
 def context():
  b=get()
- return {k:b[k] for k in ['name','industry','audience','goals','voice','facts','constraints','cta_url','cta_label','instagram','topics','locale','currency']}
+ return {k:b[k] for k in ['name','industry','audience','goals','voice','facts','constraints','cta_url','cta_label','instagram','excluded_topics','topics','locale','currency']}
 
 def direction():
  b=get()

@@ -1,4 +1,4 @@
-const brandLists=['topics','sources','feeds','competitor_feeds','allowed_hosts','keywords','instagram_times','blog_times'];
+const brandLists=['excluded_topics','topics','sources','feeds','competitor_feeds','allowed_hosts','keywords','instagram_times','blog_times'];
 async function brandLoad(){
  try{
  const b=await api('/api/brand');window.cmlBrand=b;const f=document.querySelector('#brandForm');

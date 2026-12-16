@@ -68,8 +68,9 @@ def shell(title,description,canonical,body,structured=None):
  from creative_store import catalog
  logo=next((a for a in catalog()['assets'] if a['id']==b['logo_asset']),None)
  logo_tag='<img src="/blog/brand-logo'+Path(logo['file']).suffix+'" alt="" width="64" height="64" style="object-fit:contain">' if logo else ''
+ image_meta='<meta property="og:image" content="'+safe_url(structured['image'])+'">' if structured and structured.get('image') else ''
  name=e(b['name']);cta=safe_url(b['cta_url']);label=e(b['cta_label'])
- return f'''<!doctype html><html lang="{b['locale']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} | {name}</title><meta name="description" content="{e(description,quote=True)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="{safe_url(canonical)}"><meta property="og:title" content="{e(title,quote=True)}"><meta property="og:description" content="{e(description,quote=True)}"><style>{css}body{{font-family:Arial,sans-serif}}</style>{ld}{snippet()}</head><body><header class="top"><a class="brand" href="{safe_url(b['website'])}">{logo_tag}{name}</a><nav><a href="/blog/">Blog</a><a class="nav-cta" href="{cta}">{label} ↗</a></nav></header>{body}<footer><strong>{name}</strong><a href="{cta}">{label}</a><small>© {date.today().year} {name}</small></footer></body></html>'''
+ return f'''<!doctype html><html lang="{b['locale']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(title)} | {name}</title><meta name="description" content="{e(description,quote=True)}"><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="{safe_url(canonical)}">{image_meta}<meta property="og:title" content="{e(title,quote=True)}"><meta property="og:description" content="{e(description,quote=True)}"><style>{css}body{{font-family:Arial,sans-serif}}</style>{ld}{snippet()}</head><body><header class="top"><a class="brand" href="{safe_url(b['website'])}">{logo_tag}{name}</a><nav><a href="/blog/">Blog</a><a class="nav-cta" href="{cta}">{label} ↗</a></nav></header>{body}<footer><strong>{name}</strong><a href="{cta}">{label}</a><small>© {date.today().year} {name}</small></footer></body></html>'''
 
 def load_articles(pending_id=None):
  articles=[validate(x) for x in json.loads(SOURCE.read_text())]
@@ -79,7 +80,7 @@ def load_articles(pending_id=None):
   import unicodedata
   title=unicodedata.normalize('NFKD',row['title']).encode('ascii','ignore').decode()
   slug=re.sub(r'[^a-z0-9]+','-',title.lower()).strip('-')[:65].rstrip('-') or 'artigo'
-  articles.append(validate({'slug':f"{slug}-{row['id']}",'title':row['title'],'description':row['summary'],'body':row['body'],'published':row['published_at'] or (date.today().isoformat() if row['id']==pending_id else row['updated_at'][:10]),'sources':[{'label':'Fonte de referência','url':row['source_url']}]}))
+  articles.append(validate({'content_id':row['id'],'slug':f"{slug}-{row['id']}",'title':row['title'],'description':row['summary'],'body':row['body'],'published':row['published_at'] or (date.today().isoformat() if row['id']==pending_id else row['updated_at'][:10]),'sources':[{'label':'Fonte de referência','url':row['source_url']}]}))
  if len({a['slug'] for a in articles})!=len(articles):raise ValueError('Slugs repetidos')
  return sorted(articles,key=lambda a:a['published'],reverse=True)
 
@@ -97,7 +98,15 @@ def build(output=OUTPUT,pending_id=None):
   sources=''.join(f'<li><a href="{safe_url(s["url"])}">{html.escape(s["label"])}</a></li>' for s in a['sources'])
   body=f'<main class="article-wrap"><p class="eyebrow">BLOG · {a["published"]}</p><article><h1>{html.escape(a["title"])}</h1><p class="dek">{html.escape(a["description"])}</p><div class="article-body">{markdown(a["body"])}</div><section class="sources"><h2>Fontes e referências</h2><ul>{sources}</ul></section></article><aside class="cta"><h2>{html.escape(b["cta_label"])}</h2><a href="{safe_url(b["cta_url"])}">Conversar com a equipe ↗</a></aside></main>'
   ld={'@context':'https://schema.org','@type':'BlogPosting','headline':a['title'],'description':a['description'],'datePublished':a['published'],'dateModified':a['published'],'mainEntityOfPage':url,'author':{'@type':'Organization','name':b['name']},'publisher':{'@type':'Organization','name':b['name']}}
-  dest=output/a['slug'];dest.mkdir(exist_ok=True);(dest/'index.html').write_text(shell(a['title'],a['description'],url,body,ld))
+  dest=output/a['slug'];dest.mkdir(exist_ok=True)
+  if a.get('content_id'):
+   from artwork import approved_art
+   image=approved_art(a['content_id'])
+   if image:
+    shutil.copyfile(image,dest/'cover.jpg')
+    ld['image']=url+'cover.jpg'
+    body=body.replace('<article>','<article><img width="1440" height="810" style="max-width:100%;height:auto" src="cover.jpg" alt="">',1)
+  (dest/'index.html').write_text(shell(a['title'],a['description'],url,body,ld))
   cards.append(f'<a class="card" href="/blog/{quote(a["slug"])}/"><h2>{html.escape(a["title"])}</h2><p>{html.escape(a["description"])}</p><span>Ler artigo ↗</span></a>')
  body=f'<main><section class="hero"><p class="eyebrow">{html.escape(b["name"])} / BLOG</p><h1>Ideias para o seu próximo passo.</h1><p>{html.escape(b["tagline"])}</p></section><section class="feed"><div class="cards">'+(''.join(cards) or '<p>Os primeiros artigos serão publicados após aprovação.</p>')+'</div></section></main>'
  (output/'index.html').write_text(shell('Blog',b['tagline'],urls[0],body))

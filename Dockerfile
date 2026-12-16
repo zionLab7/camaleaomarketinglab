@@ -1,5 +1,5 @@
 FROM node:24-bookworm-slim
-ARG CODEX_VERSION=0.163.0
+ARG CODEX_VERSION=0.177.3
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv tini tzdata ca-certificates openssh-client chromium ffmpeg fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH

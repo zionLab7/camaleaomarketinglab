@@ -1,5 +1,12 @@
 # Mudanças
 
+## 2026-12-15 — equipe editorial e conexão por empresa
+
+- Assistente em Conexões, login por dispositivo, diagnóstico de cota e recuperação de rascunhos.
+- Pesquisa com URLs verificadas, veto editorial por empresa, análise em janelas comparáveis e substituição de pautas.
+- Capa para artigos, ilustrações reutilizáveis, direção visual de séries e revisão das peças.
+- OAuth do Perfil da Empresa no Google, seleção de unidades e fila de respostas e posts.
+
 ## 2026-10-28 — ritmo configurável
 
 - Máximo de 1 a 6 publicações/dia por canal e intervalo de 5 a 360 minutos no painel administrativo.

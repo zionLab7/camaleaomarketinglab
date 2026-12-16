@@ -134,6 +134,8 @@ def init_db() -> None:
         content_columns = {r["name"] for r in db.execute("PRAGMA table_info(content)")}
         if "scheduled_at" not in content_columns:
             db.execute("ALTER TABLE content ADD COLUMN scheduled_at TEXT")
+        import business_profile
+        business_profile.create_schema(db)
         from creative_store import create_schema
         create_schema(db)
         from editorial_calendar import create_schema as calendar_schema,synchronize
@@ -220,7 +222,7 @@ def seo_score(item: dict) -> int:
 
 def dashboard(db: sqlite3.Connection) -> dict:
     from secret_store import setting
-    content = [row_dict(r) for r in db.execute("SELECT * FROM content ORDER BY updated_at DESC LIMIT 100")]
+    content = [row_dict(r) for r in db.execute("SELECT c.*,EXISTS(SELECT 1 FROM article_art a WHERE a.content_id=c.id) AS has_cover FROM content c ORDER BY updated_at DESC LIMIT 100")]
     for item in content:
         item["seo_score"] = seo_score(item)
         media_name = f"{item['kind']}-{item['id']}.{'mp4' if item['kind'] == 'reel' else 'jpg'}"
@@ -268,7 +270,7 @@ def dashboard(db: sqlite3.Connection) -> dict:
                 {"name": "Search Console", "status": "connected" if (operations.get('search_console') or {}).get('status')=='ok' else "pending", "detail": "API oficial · propriedade de domínio existente" if (operations.get('search_console') or {}).get('status')=='ok' else "Propriedade existente preservada; conexão da API pendente"},
                 {"name": "E-mail", "status": "connected" if mail_connected else "pending", "detail": "Relatório semanal por SMTP" if mail_connected else "Servidor SMTP ou provedor da marca"},
             ],
-            "settings": {"google_key_set": bool(db.execute("SELECT 1 FROM settings WHERE name='google_service_account'").fetchone()),
+            "settings": {"codex":__import__("editorial").status(db),"google_key_set": bool(db.execute("SELECT 1 FROM settings WHERE name='google_service_account'").fetchone()),
                          "openai_key_set": bool(db.execute("SELECT 1 FROM settings WHERE name='openai_api_key'").fetchone()),
                          "openai_mode": setting(db, "openai_mode", "subscription"),
                          "openai_model": setting(db, "openai_model", "gpt-5-mini"),
@@ -395,6 +397,28 @@ class Handler(BaseHTTPRequestHandler):
             if self.authorized():
                 with connect() as db:
                     self.send_json(dashboard(db))
+        elif re.fullmatch(r'/api/article-art/[0-9]+',path):
+            if self.authorized():
+                from artwork import approved_art
+                image=approved_art(int(path.split('/')[-1]))
+                if not image:return self.error(404,'Capa indisponível')
+                data=image.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type','image/jpeg')
+                self.send_header('Cache-Control','private, no-store')
+                self.send_header('Content-Length',str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        elif path in ('/api/growth/business','/api/growth/business/callback'):
+            if not self.authorized():return
+            import business_profile as profile
+            try:
+                with connect() as db:
+                    if path.endswith('/callback'):
+                        profile.oauth_callback(db,parse_qs(parsed.query),self.cookie_value())
+                        self._headers(302,length=0,extra={'Location':'/#business'})
+                    else:self.send_json(profile.overview(db))
+            except (ValueError,RuntimeError):self.error(400,'Verifique a autorização do Perfil da Empresa e tente novamente')
         elif path == '/api/brand':
             if self.authorized():
                 from brand import get
@@ -573,6 +597,19 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Objeto JSON esperado")
             if path == "/api/logout":
                 self.send_json({"ok": True}, cookie="cml_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + ("; Secure" if SECURE_COOKIE else ""))
+            elif path.startswith('/api/growth/business/'):
+                import business_profile as profile
+                action=path[len('/api/growth/business/'):]
+                with connect() as db:
+                    result={'ok':True}
+                    if action=='authorize':result['url']=profile.authorize(db,self.cookie_value())
+                    elif action=='sync':profile.enqueue(db)
+                    else:
+                        fn={'configure':profile.configure,'locations':profile.select_locations,'reply':profile.save_reply,
+                            'post':profile.create_post,'post/approve':profile.approve_post}.get(action)
+                        if not fn:return self.error(404,'Ação desconhecida')
+                        fn(db,data)
+                self.send_json(result)
             elif path == '/api/brand':
                 from brand import save
                 value=save(data)
@@ -585,6 +622,12 @@ class Handler(BaseHTTPRequestHandler):
             elif path == '/api/library/upload':
                 from library import upload
                 self.send_json(upload(data),201)
+            elif re.fullmatch(r'/api/content/[0-9]+/replace',path):
+                from creative_store import replace
+                with connect() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    key=replace(db,int(path.split('/')[-2]))
+                self.send_json({'run_id':key},202)
             elif path == '/api/settings/publication':
                 from editorial_calendar import save_policy
                 with connect() as db:

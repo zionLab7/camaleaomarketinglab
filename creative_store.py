@@ -15,6 +15,12 @@ ENGINE = ROOT / 'creative-engine'
 SOCIAL_KINDS = {'post', 'carousel', 'reel'}
 MEDIA_PATTERN = r'(?:post-\d+\.jpg|carousel-\d+-\d+\.jpg|reel-\d+(?:-cover|-frame-\d+)?\.(?:mp4|jpg))'
 ROLES = [
+    ('discovery','Pesquisa de pautas','Busca ao vivo e páginas abertas'),
+    ('blog-plan','Planejamento SEO','Demanda, fontes e ineditismo'),
+    ('blog-review','Revisão do blog','Artigo, evidências e capa'),
+    ('illustrator','Ilustração','Elementos próprios para capas e biblioteca'),
+    ('art-review','Curadoria','Contraste, composição e coerência'),
+    ('business-review','Relacionamento','Rascunhos de respostas às avaliações'),
     ('analyst', 'Analista', 'Resultados reais e aprendizados'),
     ('strategist', 'Estrategista', 'Objetivo, público e conceito'),
     ('researcher', 'Pesquisador', 'Dúvidas, sinais e evidências'),
@@ -28,6 +34,8 @@ ROLES = [
 
 def create_schema(db):
     db.executescript('''
+    CREATE TABLE IF NOT EXISTS article_art(content_id INTEGER PRIMARY KEY REFERENCES content(id) ON DELETE CASCADE,
+      filename TEXT,digest TEXT,research TEXT);
     CREATE TABLE IF NOT EXISTS creative_runs(
       id TEXT PRIMARY KEY, day_key TEXT UNIQUE, kind TEXT NOT NULL, brief TEXT NOT NULL,
       status TEXT NOT NULL, stage TEXT NOT NULL DEFAULT '', round INTEGER NOT NULL DEFAULT 0,
@@ -98,7 +106,7 @@ def overview(db):
             'runs': [public_run(r, db) for r in db.execute('SELECT * FROM creative_runs ORDER BY created_at DESC LIMIT 20')],
             'feedback': [dict(r) for r in db.execute('SELECT * FROM creative_feedback ORDER BY id DESC LIMIT 12')],
             'library': [{**a, 'url': f"/api/library/{a['id']}"} for a in catalog()['assets']],
-            'engine': 'LangGraph + Codex CLI', 'automatic_images': False}
+            'engine': 'LangGraph + Codex CLI', 'automatic_images': True}
 
 
 def media_details(db, content_id):
@@ -169,3 +177,18 @@ def register_media(db, content_id, spec, files, review):
 def import_seed():
     """Fresh installations start empty; no customer content is bundled."""
     return None
+
+def replace(db,cid):
+    from app import now,audit
+    old=db.execute("""SELECT title FROM content WHERE id=? AND channel='Instagram' AND published_at IS NULL
+      AND status IN ('draft','review') AND NOT EXISTS(SELECT 1 FROM instagram_outbox WHERE content_id=?)
+      AND NOT EXISTS(SELECT 1 FROM creative_runs WHERE content_id=? AND status IN ('queued','running'))""",(cid,cid,cid)).fetchone()
+    if not old:raise ValueError('Peça em produção ou já decidida. Atualize o painel.')
+    stamp=now()
+    db.execute("UPDATE creative_runs SET status='cancelled',day_key=NULL,updated_at=? WHERE content_id=?",(stamp,cid))
+    db.execute("UPDATE content SET status='rejected',approved_digest='',scheduled_at=NULL,updated_at=? WHERE id=?",(stamp,cid))
+    db.execute("UPDATE editorial_slots SET content_id=NULL WHERE content_id=?",(cid,))
+    db.execute("INSERT INTO creative_feedback(content_id,action,note,created_at) VALUES(?,'replace',?,?)",(cid,'Descartar tema e gancho de '+old[0],stamp))
+    key=enqueue(db,'Pesquisar do zero outra dúvida concreta do público. Descartar temas recusados e entregar para aprovação humana.',day_key='calendar:replacement:'+str(cid))
+    audit(db,'admin','creative.replace',f'content:{cid}',key)
+    return key

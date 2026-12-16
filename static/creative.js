@@ -1,5 +1,5 @@
 /* Creative library, team and version-aware review. No publishing credentials in the browser. */
-const creativeStatus={queued:'Na fila',running:'Em criação',review:'Aguardando você',needs_attention:'Precisa de ajuste',failed:'Interrompido'};
+const creativeStatus={cancelled:'Arquivado',queued:'Na fila',running:'Em criação',review:'Aguardando você',needs_attention:'Precisa de ajuste',failed:'Interrompido'};
 const roleName=id=>state.data?.creative?.roles.find(x=>x.id===id)?.name||({render:'Renderização',finished:'Concluído'})[id]||id;
 
 function appendCreativeMedia(parent,item){
@@ -74,6 +74,17 @@ function creativeRender(){
       if(run.content_id){const piece=state.data.content.find(x=>x.id===run.content_id);if(piece){const open=node('button','text-link','Abrir peça ↗');open.onclick=()=>openReview(piece);actions.append(open);}}
       if(run.status==='needs_attention'&&run.content_id){const redo=node('button','mini-button','Solicitar nova versão');redo.onclick=()=>renderVideo(run.content_id);actions.append(redo);}
       if(run.status==='failed'){const retry=node('button','mini-button','Retomar etapas guardadas');retry.onclick=async()=>{try{await api(`/api/creative/runs/${run.id}/retry`,{method:'POST',body:'{}'});await refresh();toast('Trabalho devolvido à fila.');}catch(e){toast(e.message,true);}};actions.append(retry);}
+      const draft=state.data.content.find(x=>x.id===run.content_id);
+      if(draft && ['review','draft'].includes(draft.status) && ['review','failed','needs_attention'].includes(run.status)){
+        const fresh=node('button','mini-button','Reprovar e criar do zero');
+        fresh.onclick=async()=>{
+          if(!confirm('Arquivar esta peça e pesquisar uma pauta diferente?'))return;
+          fresh.disabled=true;
+          try{await api('/api/content/'+draft.id+'/replace',{method:'POST',body:'{}'});await refresh();toast('Nova pesquisa enfileirada.');}
+          catch(e){fresh.disabled=false;toast(e.message,true);}
+        };
+        actions.append(fresh);
+      }
       row.append(actions);list.append(row);
     }
   }

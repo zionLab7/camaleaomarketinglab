@@ -8,7 +8,7 @@ import os
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
-ALLOWED_SECRETS = {"openai_api_key", "instagram_access_token", "google_service_account"}
+ALLOWED_SECRETS = {"business_oauth_config","business_oauth_token","openai_api_key", "instagram_access_token", "google_service_account"}
 
 
 def _cipher() -> AESGCM:

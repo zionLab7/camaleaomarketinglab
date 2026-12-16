@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const state = { csrf: null, data: null, view: 'overview', filter: 'all' };
-const labels = {brand:'MARCA E AGENTES', overview:'VISÃO GERAL', radar:'RADAR', studio:'ESTÚDIO', approvals:'APROVAÇÕES', analytics:'RESULTADOS', integrations:'CONEXÕES', audit:'REGISTRO', campaigns:'CAMPANHAS',library:'BIBLIOTECA CML',team:'EQUIPE IA',learnings:'APRENDIZADOS',calendar:'CALENDÁRIO EDITORIAL',leads:'LEADS E VENDAS' };
+const labels = {business:'PERFIL GOOGLE',brand:'MARCA E AGENTES', overview:'VISÃO GERAL', radar:'RADAR', studio:'ESTÚDIO', approvals:'APROVAÇÕES', analytics:'RESULTADOS', integrations:'CONEXÕES', audit:'REGISTRO', campaigns:'CAMPANHAS',library:'BIBLIOTECA CML',team:'EQUIPE IA',learnings:'APRENDIZADOS',calendar:'CALENDÁRIO EDITORIAL',leads:'LEADS E VENDAS' };
 const statusLabels = {draft:'Rascunho', review:'Em aprovação', approved:'Aprovado', rejected:'Rejeitado', published:'Publicado'};
 const typeLabels = {post:'POST',carousel:'CARROSSEL', blog:'BLOG / SEO', reel:'VÍDEO', idea:'IDEIA'};
 
@@ -32,6 +32,7 @@ function showView(view) {
   document.querySelectorAll('.view').forEach(e=>e.classList.toggle('active',e.id===`view-${view}`));
   document.querySelectorAll('.nav-item').forEach(e=>e.classList.toggle('active',e.dataset.view===view));
   $('#crumb').textContent=labels[view];
+  if(view==='business')businessManage().catch(e=>toast(e.message,true));
   if(view==='brand') brandLoad();
   if(view==='leads') leadsRender();
   if(view==='analytics') googleRender();
@@ -110,9 +111,10 @@ function content(){
 }
 function approvals(){creativeApprovals();}
 function analytics(){const src=$('#sourcesList'),ev=$('#eventsList');src.replaceChildren();ev.replaceChildren();if(!state.data.sources.length)empty(src,'Atribuição sem dados','Registre leads com origem para ver quais canais trazem contatos.');else{const max=Math.max(...state.data.sources.map(x=>x.leads));state.data.sources.forEach(x=>{const row=node('div','source-row');const label=node('div','source-label');label.append(node('strong','',x.source),node('span','',x.leads));const bar=node('div','source-bar');const fill=node('i');fill.style.width=`${x.leads/max*100}%`;bar.append(fill);row.append(label,bar);src.append(row);});}
-  if(!state.data.events.length)empty(ev,'Sem eventos registrados','Os leads e vendas aparecerão nesta linha do tempo.');else state.data.events.forEach(x=>{const row=node('div','event-row');row.append(node('span',`event-type ${x.event_type}`,x.event_type==='lead'?'LEAD':'MATRÍCULA'),node('strong','',x.source),node('span','',x.campaign||'—'),node('span','',x.event_type==='enrollment'?money(x.value):'—'),node('time','',date(x.occurred_at)));ev.append(row);});}
+  if(!state.data.events.length)empty(ev,'Sem eventos registrados','Os leads e vendas aparecerão nesta linha do tempo.');else state.data.events.forEach(x=>{const row=node('div','event-row');row.append(node('span',`event-type ${x.event_type}`,x.event_type==='lead'?'LEAD':'VENDA'),node('strong','',x.source),node('span','',x.campaign||'—'),node('span','',x.event_type==='enrollment'?money(x.value):'—'),node('time','',date(x.occurred_at)));ev.append(row);});}
 function integrations(){const list=$('#integrationGrid');list.replaceChildren();const icons=['◎','▤','◈','⌕','✉'];state.data.integrations.forEach((x,i)=>{const card=node('article','integration-card');card.append(node('span','integration-icon',icons[i]),node('span','eyebrow','INTEGRAÇÃO'),node('h3','',x.name),node('p','',x.detail));const foot=node('div','integration-foot');foot.append(node('span',x.status==='connected'?'connected-dot':'pending-dot',x.status==='connected'?'● Conectado':'● Pendente'),node('span','','↗'));card.append(foot);list.append(card);});
   const settings=state.data.settings;
+  setupState(settings);
   googleConnectionState(settings.google_key_set);
   $('#openaiKeyState').textContent=settings.openai_key_set?'Chave salva no servidor (valor oculto).':'Nenhuma chave salva.';
   $('#instagramTokenState').textContent=settings.instagram_token_set?'Token salvo no servidor (valor oculto).'+(settings.instagram_token_expires_at?` Validade: ${new Date(settings.instagram_token_expires_at).toLocaleDateString('pt-BR')}.`:' Validade ainda não informada pela Meta.'):'Nenhum token salvo.';
@@ -126,7 +128,7 @@ async function renderVideo(id){try{await api(`/api/content/${id}/render`,{method
 async function saveOpenai(form,clear=false){const fields=Object.fromEntries(new FormData(form));try{await api('/api/settings/openai',{method:'POST',body:JSON.stringify({mode:clear?'subscription':fields.mode,model:fields.model||'gpt-5-mini',key:clear?'':fields.key||'',clear})});form.elements.key.value='';await refresh();toast(clear?'Chave removida.':'Configuração OpenAI salva.');}catch(e){toast(e.message,true);}}
 async function saveInstagram(form,clear=false){const fields=Object.fromEntries(new FormData(form));try{await api('/api/settings/instagram',{method:'POST',body:JSON.stringify({user_id:clear?'':fields.user_id||'',token:clear?'':fields.token||'',enabled:!clear&&form.elements.enabled.checked,auto_refresh:!clear&&form.elements.auto_refresh.checked,clear})});form.elements.token.value='';await refresh();toast(clear?'Instagram desconectado.':'Configuração Instagram salva.');}catch(e){toast(e.message,true);}}
 function openDialog(id){document.getElementById(id).showModal();}
-function openReview(item){$('#reviewTitle').textContent=item.title;$('#reviewSummary').textContent=item.summary||'';$('#reviewBody').textContent=item.body||'Sem texto.';$('#reviewMedia').replaceChildren();appendCreativeMedia($('#reviewMedia'),item);const source=$('#reviewSource');source.replaceChildren();const href=safeUrl(item.source_url);if(href){const link=node('a','text-link','Ver fonte oficial ↗');link.href=href;link.target='_blank';link.rel='noopener noreferrer';source.append(link);}openDialog('reviewDialog');}
+function openReview(item){$('#reviewTitle').textContent=item.title;$('#reviewSummary').textContent=item.summary||'';$('#reviewBody').textContent=item.body||'Sem texto.';$('#reviewMedia').replaceChildren();appendCreativeMedia($('#reviewMedia'),item);if(item.has_cover){const cover=node('img','article-cover');cover.alt='Capa de '+item.title;cover.src='/api/article-art/'+item.id;$('#reviewMedia').append(cover);}const source=$('#reviewSource');source.replaceChildren();const href=safeUrl(item.source_url);if(href){const link=node('a','text-link','Ver fonte oficial ↗');link.href=href;link.target='_blank';link.rel='noopener noreferrer';source.append(link);}openDialog('reviewDialog');}
 function editContent(item){const form=$('#contentForm');form.dataset.editId=item.id;$('#contentDialogTitle').textContent='Editar conteúdo';for(const key of ['kind','channel','title','summary','body','source_url'])form.elements[key].value=item[key]||'';openDialog('contentDialog');}
 async function submitForm(form,path){const data=Object.fromEntries(new FormData(form));try{const target=path==='/api/content'&&form.dataset.editId?`/api/content/${form.dataset.editId}/update`:path;await api(target,{method:'POST',body:JSON.stringify(data)});form.closest('dialog').close();form.reset();delete form.dataset.editId;await refresh();toast('Registrado com sucesso.');}catch(e){toast(e.message,true);}}
 function wire(){
@@ -151,3 +153,76 @@ function wire(){
 }
 async function boot(){wire();try{const session=await api('/api/session');if(session.user){state.csrf=session.csrf;$('#shell').hidden=false;await refresh();const view=location.hash.slice(1);if(labels[view])showView(view);}else $('#login').hidden=false;}catch(e){$('#login').hidden=false;toast('Servidor indisponível. Tente novamente.',true);}setInterval(()=>{if(state.csrf&&!document.hidden)refresh().catch(()=>{});},60000);}
 boot();
+
+function setupState(settings){
+  const b=window.cmlBrand, c=settings.codex;
+  $('#setupBrand').textContent=b?.website && b.website!=='https://example.com' ? (b.sources.length?'Fontes cadastradas':'Faltam fontes para o blog'):'Configurar';
+  const stale=!c.checked || Date.now()-Date.parse(c.checked)>20*60*1000;
+  $('#setupCodex').textContent=c.pause?'Em pausa':stale?'Aguardando verificação':!c.login?'Entrar na conta':c.enabled?'Autenticado · rotina ativa':'Autenticado · rotina desligada';
+  $('#setupCheck').textContent=c.pause || (c.checked?'Última verificação de login em '+new Date(c.checked).toLocaleString('pt-BR'):'O serviço editorial verifica o login a cada dez minutos.');
+  $('#setupGoogle').textContent=settings.google_key_set?'Credencial salva':'Configurar';
+  $('#setupMeta').textContent=settings.instagram_token_set?(settings.instagram_enabled?'Publicação ativada':'Token salvo · publicação desligada'):'Configurar';
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  $('#checkSetup').onclick=async()=>{try{await refresh();toast('Último estado do servidor carregado.');}catch(e){toast(e.message,true);}};
+  for(const el of document.querySelectorAll('[data-setup-view]'))el.onclick=()=>showView(el.dataset.setupView);
+  for(const el of document.querySelectorAll('[data-setup-form]'))el.onclick=()=>document.getElementById(el.dataset.setupForm).scrollIntoView({block:'center'});
+});
+
+const growthLabels={queued:'Na fila',running:'Em andamento',done:'Concluído',failed:'Precisa de atenção',draft:'Rascunho',approved:'Aprovado para envio',published:'Publicado',uncertain:'Conferir envio',publishing:'Enviando',new:'Preparando resposta',answered:'Respondida',sent:'Aguardando confirmação do Google',rejected:'Revisar resposta recusada pelo Google',review:'Aguardando revisão',changed:'Avaliação alterada'};
+function growthTask(fn){return async e=>{if(e)e.preventDefault();try{await fn(e)}catch(x){toast(x.message,true)}}}
+async function businessManage(){
+  const d=await api('/api/growth/business');
+  const selected=d.locations.filter(l=>l.enabled);
+  const unitNames=new Map(d.locations.map(l=>[l.name,l.title]));
+  const latestSync=d.jobs.find(j=>j.kind==='business_sync');
+  $('#businessState').textContent=d.connected
+    ? `Conta Google autorizada · ${selected.length} unidade(s) selecionada(s) · ${d.auto_positive?'Respostas positivas automáticas ativas':'Respostas preparadas para aprovação'}.`
+    : 'Conecte a conta que gerencia os perfis da empresa. O Google exige OAuth e acesso aprovado à API.';
+  $('#businessCallback').textContent=d.callback_url;$('#businessConfig').elements.auto_positive.checked=d.auto_positive;$('#businessConfig').elements.client_id.value=d.client_id||'';
+  const locations=$('#businessPost').elements.location;locations.replaceChildren(new Option('Escolha a unidade',''));d.locations.filter(l=>l.enabled).forEach(l=>locations.add(new Option(l.title,l.name)));
+  const choices=$('#businessLocations');choices.replaceChildren();
+  if(!d.locations.length)choices.append(node('p','growth-note','Autorize e sincronize a conta para escolher as unidades da empresa.'));
+  for(const l of d.locations){const label=node('label','check-label',l.title),check=node('input');check.type='checkbox';check.name='locations';check.value=l.name;check.checked=!!l.enabled;label.prepend(check);choices.append(label)}
+  const reviews=$('#businessReviews');reviews.replaceChildren();
+  for(const r of d.reviews){const card=node('form','panel growth-card');card.append(node('span','eyebrow','★'.repeat(r.stars)+' · '+(growthLabels[r.status]||r.status)),node('p','growth-note',unitNames.get(r.location)||r.location),node('h3','',r.reviewer),node('p','',r.comment||'Avaliação sem comentário.'));
+    if(r.remote_reply&&r.status!=='rejected'){card.append(node('strong','',r.status==='answered'?'Resposta confirmada no Google':'Resposta enviada · confirmação pendente'),node('p','',r.remote_reply))}
+    else{const text=node('textarea');text.rows=4;text.value=r.draft||r.remote_reply;text.maxLength=4000;text.setAttribute('aria-label','Resposta à avaliação');card.append(text);const save=node('button','button ghost','Salvar rascunho'),approve=node('button','button dark','Aprovar envio');save.type=approve.type='button';
+      for(const [b,ok] of [[save,false],[approve,true]])b.onclick=growthTask(async()=>{await api('/api/growth/business/reply',{method:'POST',body:JSON.stringify({name:r.name,source_hash:r.source_hash,draft:text.value,approve:ok})});toast(ok?'Resposta aprovada e enviada à fila.':'Rascunho salvo.');await businessManage()});card.append(save,approve)}
+    if(r.error)card.append(node('p','creative-warning',r.error));reviews.append(card)}
+  if(!d.reviews.length){
+    const detail=latestSync?.status==='done'&&selected.length
+      ? 'As unidades selecionadas estão sincronizadas. Novas avaliações dos últimos 30 dias aparecerão aqui.'
+      : 'Selecione as unidades e solicite a sincronização para carregar as avaliações.';
+    empty(reviews,'Acompanhamento de avaliações',detail);
+  }
+  const posts=$('#businessPosts');posts.replaceChildren();
+  for(const p of d.posts){
+    const el=node('article','panel growth-card');
+    el.append(node('span','eyebrow',growthLabels[p.status]||p.status),node('p','growth-note',unitNames.get(p.location)||p.location),node('p','',p.summary));
+    if(p.status==='draft'){
+      const approve=node('button','button dark','Aprovar publicação');
+      approve.type='button';
+      approve.onclick=growthTask(async()=>{
+        await api('/api/growth/business/post/approve',{method:'POST',body:JSON.stringify({id:p.id,updated_at:p.updated_at})});
+        toast('Publicação aprovada e enviada à fila.');
+        await businessManage();
+      });
+      el.append(approve);
+    }
+    if(p.error)el.append(node('p','creative-warning',p.error));
+    posts.append(el);
+  }
+  $('#businessJobs').textContent=latestSync
+    ? `Sincronização Google · ${growthLabels[latestSync.status]||latestSync.status} · ${new Date(latestSync.updated_at).toLocaleString('pt-BR')}${latestSync.error?' — '+latestSync.error:''}`
+    : '';
+}
+function wireGrowth(){
+  $('#businessConfig').onsubmit=growthTask(async e=>{const f=e.target;await api('/api/growth/business/configure',{method:'POST',body:JSON.stringify({client_id:f.elements.client_id.value,client_secret:f.elements.client_secret.value,auto_positive:f.elements.auto_positive.checked})});f.elements.client_secret.value='';toast('Configuração salva.');await businessManage()});
+  $('#businessAuthorize').onclick=growthTask(async()=>{const d=await api('/api/growth/business/authorize',{method:'POST',body:'{}'});location.assign(d.url)});
+  $('#businessSync').onclick=growthTask(async()=>{await api('/api/growth/business/sync',{method:'POST',body:'{}'});toast('Sincronização na fila.');await businessManage()});
+  $('#businessLocationForm').onsubmit=growthTask(async()=>{const locations=Array.from($('#businessLocations').querySelectorAll('input:checked')).map(c=>c.value);await api('/api/growth/business/locations',{method:'POST',body:JSON.stringify({locations})});toast('Unidades selecionadas. Avaliações dessas unidades serão sincronizadas.');await businessManage()});
+  $('#businessRefresh').onclick=growthTask(()=>businessManage());
+  $('#businessPost').onsubmit=growthTask(async e=>{const f=e.target;await api('/api/growth/business/post',{method:'POST',body:JSON.stringify({location:f.elements.location.value,summary:f.elements.summary.value,url:f.elements.url.value,approve:f.elements.approve.checked})});f.elements.summary.value='';f.elements.approve.checked=false;toast('Publicação salva.');await businessManage()});
+}
+document.addEventListener('DOMContentLoaded',wireGrowth);

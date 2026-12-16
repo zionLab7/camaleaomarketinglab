@@ -63,6 +63,24 @@ class CreativeFlow(unittest.TestCase):
         file=target/f'post-{cid}.jpg';file.write_bytes(b'fixture-media-for-approval-testing')
         return {'files':[str(file)],'frames':[str(file)],'hashes':[hashlib.sha256(file.read_bytes()).hexdigest()]}
 
+    def test_automatic_pipeline_uses_opened_sources_and_retains_review(self):
+        class Live(Runner):
+            def __call__(self,role,payload,images=()):
+                if role=='researcher':
+                    return {'insights':['Prática'],'evidence':[{'url':'https://example.org/a','observation':'Referência aberta'}],'limitations':[]}
+                return super().__call__(role,payload,images)
+        runner=Live()
+        sources=[dict(title='Pergunta',claim='Observação',question='Como começar?',url='https://example.org/a')]
+        with patch.object(pipeline,'CodexRunner',return_value=runner),patch('editorial.research',return_value=sources),patch('artwork.curate') as curate:
+            for i in range(2):
+                rid=self.queue('auto')
+                pipeline.execute(rid,renderer=self.render)
+                with app.connect() as db:
+                    row=db.execute('SELECT kind,status FROM content WHERE creative_run_id=?',(rid,)).fetchone()
+                    self.assertEqual(tuple(row),('post','review'))
+            self.assertEqual(runner.calls.count('analyst'),1)
+            self.assertEqual(curate.call_count,2)
+
     def test_codex_fallback_keeps_subscription_auth_and_private_environment(self):
         calls=[]
         answer={'observations':[],'limitations':['Sem vendas conectadas'],'next_test':'Medir salvamentos'}
@@ -102,7 +120,8 @@ class CreativeFlow(unittest.TestCase):
             Path(args[args.index('--output-last-message')+1]).write_text(json.dumps(proposal))
             return subprocess.CompletedProcess(args,0,'','')
         with patch.dict(os.environ,{'CML_CODEX_ENABLED':'true','CML_INGEST_SECRET':'private-test','OPENAI_API_KEY':'not-forwarded','CML_BLOG_CODEX_MODEL':'gpt-6-sol'}),patch.object(jobs,'DB_PATH',self.db),patch.object(jobs,'official_context',return_value=('Trecho oficial','a'*64)),patch.object(jobs.shutil,'which',return_value='/test/codex'),patch.object(jobs.subprocess,'run',side_effect=run):
-            jobs.editorial('blog')
+            with patch('editorial.blog_plan',return_value={'plan':{'question':'Como começar?'}}),patch('editorial.review_blog'),patch('artwork.illustration',return_value=(__import__('PIL.Image',fromlist=['new']).new('RGB',(16,16)),'Teste')),patch('artwork.retain'):
+                jobs.editorial('blog')
         self.assertEqual(calls[0][calls[0].index('--model')+1],'gpt-6-sol')
         self.assertIn('features.shell_tool=false',calls[0])
         with app.connect() as db:

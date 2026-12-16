@@ -143,6 +143,9 @@ def editorial(kind: str):
         initial = Path(__file__).resolve().parent / "blog" / "articles.json"
         if initial.exists():
             recent_titles += [item["title"] for item in json.loads(initial.read_text())]
+    import editorial as team
+    plan=team.blog_plan(recent_titles) if mode=='subscription' else None
+    if mode=='subscription' and not plan:return
     official_text, source_digest = official_context()
     schema = {"type": "object", "additionalProperties": False,
               "required": ["title", "channel", "summary", "body", "source_url"],
@@ -161,6 +164,7 @@ def editorial(kind: str):
       "\nFONTES CAPTURADAS: "+official_text+"\nSINAIS: "+json.dumps(signals,ensure_ascii=False)+
       "\nRESULTADOS AGREGADOS: "+json.dumps(commercial_learning,ensure_ascii=False)+
       "\nResultados são pistas; não alegue causalidade ou vencedor sem amostra suficiente.")
+    prompt+=team.RULE+' Use a pauta selecionada e respeite as fontes abertas. '+json.dumps(plan,ensure_ascii=False)
     if mode == "api":
         if not api_key:
             raise RuntimeError("Chave API ausente")
@@ -208,6 +212,7 @@ def editorial(kind: str):
             except subprocess.TimeoutExpired:
                 raise RuntimeError('Codex excedeu o tempo da proposta de blog; a rotina tentará novamente') from None
             if run.returncode or not result_path.exists():
+                team.account_error(run)
                 raise RuntimeError("Codex não concluiu a proposta; verifique a sessão e os limites da assinatura")
             proposal = json.loads(result_path.read_text())
     title, channel = clean(proposal.get("title"), 180), clean(proposal.get("channel"), 30)
@@ -217,11 +222,21 @@ def editorial(kind: str):
     body = clean(proposal.get("body"), 20000)
     if len(body) < (2600 if kind == "blog" else 300):
         raise ValueError("Proposta curta demais para o formato")
+    if team.blocked(proposal) or any(team.plain(t)==team.plain(title) for t in recent_titles):
+        if plan:team.skip_topic(plan['plan']['question'])
+        raise ValueError(team.RULE)
+    if len(title)>110 or len(proposal['summary'])>220 or '## ' not in body:raise ValueError('Revise título, descrição e subtítulos')
+    from artwork import make_cover,retain
+    cover,image,label=make_cover(title,DB_PATH.parent,generate=bool(plan))
+    if plan:
+        team.review_blog(proposal,plan,official_text,cover)
+        retain(image,label)
     with connect() as db:
         cur = db.execute("INSERT INTO content(kind,title,channel,summary,body,status,source_url,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (kind, title, channel, clean(proposal.get("summary"), 500), body, "review", source_url, now(), now()))
         from editorial_calendar import reserve
         reserve(db,cur.lastrowid)
+        db.execute('INSERT INTO article_art VALUES(?,?,?,?)',(cur.lastrowid,cover.name,hashlib.sha256(cover.read_bytes()).hexdigest(),json.dumps(plan)))
         audit(db, "api" if mode == "api" else "codex", "content.create", f"content:{cur.lastrowid}", "Proposta editorial aguardando aprovação humana")
         audit(db, "worker", "content.source_snapshot", f"content:{cur.lastrowid}", f"{now()[:10]} SHA-256 {source_digest}")
         record_job(db, f"editorial_{kind}", "ok", f"Conteúdo {cur.lastrowid} enviado para aprovação")

@@ -17,6 +17,13 @@ def initialize():
  return LIBRARY
 
 def upload(data):
+ import fcntl
+ initialize()
+ with (LIBRARY/'.catalog.lock').open('a') as lock:
+  fcntl.flock(lock,fcntl.LOCK_EX)
+  return _upload(data)
+
+def _upload(data):
  from PIL import Image,ImageOps
  if not isinstance(data.get('data'),str) or len(data['data'])>5_600_000:raise ValueError('Imagem maior que 4 MB')
  try:raw=base64.b64decode(data['data'],validate=True)
@@ -44,6 +51,7 @@ def render_brand(work):
  import html
  b=get();initialize()
  catalog=json.loads((LIBRARY/'catalog.json').read_text())
+ b['photos']=[Path(a['file']).name for a in catalog['assets'] if a['style']=='photo']
  logo=next((a for a in catalog['assets'] if a['id']==b['logo_asset']),None)
  if logo:
   filename=Path(logo['file']).name;b['render_logo']=filename

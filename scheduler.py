@@ -23,7 +23,7 @@ def due(job: str, interval_hours: int) -> bool:
 
 
 def run(job: str) -> None:
-    result = subprocess.run([sys.executable, str(ROOT / "jobs.py"), job], timeout=2400 if job=='editorial_post' else 240)
+    result = subprocess.run([sys.executable, str(ROOT / "jobs.py"), job], timeout=2400 if job=='editorial_post' else 1800 if job=='editorial_blog' else 240)
     print(f"{job}: exit {result.returncode}", flush=True)
 
 
@@ -35,9 +35,19 @@ def tick() -> None:
         db.execute('INSERT INTO worker_heartbeats(role,at,status) VALUES(?,?,?) ON CONFLICT(role) DO UPDATE SET at=excluded.at,status=excluded.status',(role,now(),'active'))
     if role not in {"all", "editorial", "publisher"}:
         raise ValueError("CML_WORKER_ROLE inválido")
+    import business_profile, editorial
+    try:
+        if role in ('all','publisher'):business_profile.tick('publisher')
+        if role in ('all','editorial'):
+            with connect() as db:paused=editorial.account(db)
+            if not paused:business_profile.tick('editorial')
+    except Exception:print('Verifique a sincronização do Perfil da Empresa.',flush=True)
     if role in {"all", "editorial"}:
         with connect() as db:
-            queued=db.execute("SELECT id FROM creative_runs WHERE status IN ('queued','running') ORDER BY created_at LIMIT 1").fetchone()
+            editorial.heartbeat(db)
+            if not editorial.account(db):
+                editorial.resume(db)
+            queued=None if editorial.account(db) else db.execute("SELECT id FROM creative_runs WHERE status IN ('queued','running') ORDER BY created_at LIMIT 1").fetchone()
         if queued:
             result=subprocess.run([sys.executable,str(ROOT/'creative_pipeline.py'),queued['id']],timeout=2400)
             print(f'creative queue: exit {result.returncode}',flush=True)
@@ -56,6 +66,12 @@ def tick() -> None:
                 with connect() as db:
                     gap=db.execute('SELECT 1 FROM editorial_slots WHERE channel=? AND local_date BETWEEN ? AND ? AND content_id IS NULL AND scheduled_at>? LIMIT 1',(channel,local.date().isoformat(),end,now())).fetchone()
                     latest=db.execute('SELECT status FROM job_runs WHERE job=? ORDER BY id DESC LIMIT 1',(job,)).fetchone()
+                    if editorial.account(db) and (job=='editorial_post' or mode!='api'):continue
+                    if job=='editorial_blog' and not due(job,1):continue
+                    if job=='editorial_blog':
+                        from editorial_calendar import policy
+                        start=local.replace(hour=0,minute=0,second=0,microsecond=0).astimezone(timezone.utc).isoformat()
+                        if db.execute("SELECT count(*) FROM content WHERE kind='blog' AND status!='rejected' AND created_at>=?",(start,)).fetchone()[0]>=policy(db)['Blog']['daily']:continue
                 if gap and (not latest or latest['status']=='ok' or due(job,24)):
                     run(job)
     if role in {"all", "publisher"} and os.getenv("CML_BLOG_PUBLISH_ENABLED", "false").lower() == "true":

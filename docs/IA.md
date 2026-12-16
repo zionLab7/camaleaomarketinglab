@@ -9,9 +9,19 @@ A aplicação chama `codex exec` no serviço editorial, com esquema JSON, ambien
 3. Abra o endereço oficial exibido, entre na sua conta e autorize o código dentro do prazo. Se o recurso precisar ser habilitado na segurança da conta, avalie e habilite você mesmo. Não envie o código para terceiros.
 4. Execute `codex login status` e confirme autenticação ChatGPT.
 5. Defina `CML_CODEX_ENABLED=true` na stack e recrie o editorial preservando `codex_auth`.
-6. Os modelos são configuráveis em `CML_CREATIVE_MODEL`, `CML_CREATIVE_FALLBACK_MODEL` e `CML_BLOG_CODEX_MODEL`. Use modelos disponíveis à sua conta. A imagem fixa a versão do CLI; atualize/teste antes de trocar.
+6. Os modelos são configuráveis em `CML_CREATIVE_MODEL`, `CML_CREATIVE_FALLBACK_MODEL`, `CML_VISUAL_MODEL` e `CML_BLOG_CODEX_MODEL`. Use modelos disponíveis à sua conta. A imagem fixa a versão do CLI; atualize/teste antes de trocar.
 
-A rotina passa a preencher lacunas dos próximos seis dias, conforme o volume diário de cada canal definido em Calendário editorial → Ritmo de publicação. Aumentar esse volume amplia a geração e o consumo da assinatura/API escolhida. O estrategista escolhe o formato em função do conteúdo, salvo quando o briefing fixa um formato. Blog exige ao menos uma fonte editorial configurada. Esgotamento de limites gera erro/retentativa; não aciona cobrança por API automaticamente.
+## Uso do Codex e retomada
+
+**Visão geral → Uso do Codex** mostra os percentuais usados nas janelas de cinco horas e semanal da conta conectada ao executor editorial. Os horários seguem o fuso do navegador. A conta pode ter atividade fora desta instalação. Os números representam o uso total informado para a conta.
+
+O executor consulta o estado da conta a cada cinco minutos pelo CLI, sem gerar conteúdo. **Atualizar** solicita nova leitura, com intervalo mínimo de 30 segundos. Sem resposta, a última leitura fica sinalizada como desatualizada. Confira a sessão do executor se a informação continuar indisponível.
+
+Com o limite atingido, o executor pausa a criação. Após confirmar disponibilidade nas duas janelas, recupera os rascunhos interrompidos pela cota. **Retomar pendências** pede uma conferência adicional e mantém a solicitação caso a conta continue bloqueada. Erros de arquivo, autenticação ou revisão exigem diagnóstico próprio. Publicações já aprovadas continuam no fluxo de publicação.
+
+A fila usa a mesma execução e os resultados válidos guardados. No blog, a pesquisa, o plano, o texto e a ilustração podem ser reaproveitados por seis horas com entradas idênticas. A tabela local `codex_usage` acumula contagens por dia UTC, etapa e modelo quando o CLI as informa. A entrada em cache já faz parte da entrada total.
+
+O ritmo do painel controla as reservas. O blog busca horários até o fim do dia seguinte, com pelo menos duas horas de antecedência. O Instagram considera hoje e os próximos seis dias. A produção automática usa o histórico para equilibrar três carrosséis, dois Reels e dois posts estáticos a cada sete peças. Briefings com formato explícito têm prioridade. Antes de aprovar com ressalvas, leia o parecer. O painel registra a decisão e valida a integridade dos arquivos.
 
 O volume contém autorização persistente da conta. Proteja console, backups e Portainer. Use uma conta autorizada por instalação; não distribua um auth.json em repositórios ou para usuários do projeto.
 

@@ -232,3 +232,15 @@ def overview(db,current=None):
             'heartbeats':[dict(r) for r in db.execute('SELECT * FROM worker_heartbeats')],
             'timezone':__import__('brand').get()['timezone'],'daily_target':{c:r['daily'] for c,r in policy(db).items()},'publication_policy':policy(db),
             'blog_metrics':'Horários são hipóteses; consulte GA4/Search Console em Resultados. Comparações de horário não comprovam causalidade.'}
+
+
+def blog_slot(db,current=None):
+    local=current_time(current)
+    limit=policy(db)['Blog']['daily']
+    # Allow review time. Do not fill late-night recovery gaps for the same day.
+    end=(local.date()+timedelta(days=1)).isoformat()
+    return db.execute("""SELECT s.scheduled_at FROM editorial_slots s
+      WHERE s.channel='Blog' AND s.content_id IS NULL AND s.local_date BETWEEN ? AND ?
+      AND s.scheduled_at>? AND (SELECT count(*) FROM editorial_slots x
+      WHERE x.channel=s.channel AND x.local_date=s.local_date AND x.content_id IS NOT NULL)<?
+      ORDER BY s.scheduled_at LIMIT 1""",(local.date().isoformat(),end,iso(local+timedelta(hours=2)),limit)).fetchone()

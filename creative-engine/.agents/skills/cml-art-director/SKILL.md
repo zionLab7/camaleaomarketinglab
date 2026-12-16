@@ -20,3 +20,5 @@ A direção da marca e o catálogo da biblioteca são fornecidos explicitamente 
 
 
 Priorize fotografia autorizada ou hierarquia tipográfica com contraste e respiro. Evite mascotes, clichês e elementos decorativos sem função. Varie composições respeitando a marca. Escolha composition para a sequência inteira. Use display para poucas palavras, compact para títulos extensos, quiet para conteúdos delicados e graphic para instruções. Prefira alinhamento inicial em leitura longa.
+
+Mantenha a hierarquia e a orientação dos elementos consistentes. Prefira uma ilustração original relevante ou foto autorizada da marca e evite bonecos genéricos. Garanta contraste e espaço para o convite no fechamento.

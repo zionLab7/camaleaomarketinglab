@@ -1,5 +1,11 @@
 # Mudanças
 
+## 2026-12-16 — consumo e retomada
+
+- Indicadores de uso do Codex, consulta sob demanda e retomada automática ou manual dos trabalhos interrompidos pela cota.
+- Rotação baseada nas últimas peças, direção de movimento para Reels, revisão antecipada da resposta e do convite e aprovação humana com ressalvas.
+- Agenda de blog até o dia seguinte, reaproveitamento de etapas por seis horas, modelos visuais configuráveis e contadores de tokens.
+
 ## 2026-12-15 — equipe editorial e conexão por empresa
 
 - Assistente em Conexões, login por dispositivo, diagnóstico de cota e recuperação de rascunhos.

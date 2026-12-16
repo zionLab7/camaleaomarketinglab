@@ -16,6 +16,7 @@ Orquestrador de conteúdo, aprovação, publicação e aprendizagem comercial, p
 
 - Dashboard executivo, radar RSS de tendências e concorrentes e registro auditável.
 - Marca configurável no painel: público, fatos, tom, pilares, metas, logo, cores, CTA e preferências por agente.
+- [Uso do Codex e retomada](docs/IA.md#uso-do-codex-e-retomada) na Visão geral, com limites de cinco horas e da semana, horários de renovação e recuperação da fila.
 - Equipe especializada com LangGraph: análise → estratégia → pesquisa → copy → SEO → arte/motion → renderização → revisão. Checkpoints, retomada e até duas rodadas de revisão.
 - Posts, carrosséis e Reels com templates controlados; biblioteca privada com upload de imagens autorizadas. Três vetores abstratos originais acompanham a instalação; fotos, clientes e materiais de outras empresas não acompanham.
 - Calendário Instagram/blog com 1 a 6 publicações por dia em cada canal, intervalo mínimo configurável e seis dias de propostas à frente. Posts e artigos exigem aprovação humana. Respostas positivas no Perfil Google têm automação opcional e desligada por padrão.

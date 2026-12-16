@@ -1,0 +1,18 @@
+#codexQuota{display:grid;grid-template-columns:minmax(165px,1.1fr) repeat(2,minmax(140px,1fr)) auto;align-items:center;gap:1.4rem;padding:20px 24px;margin-top:20px;border:1px solid var(--border);border-radius:20px;background:var(--white,#fff);color:var(--ink,#35172a)}
+#codexQuota strong{display:block;font-size:17px;letter-spacing:-.03em}
+#codexQuota small,#codexQuota span{display:block;font-size:12px;font-weight:500;line-height:1.45;color:inherit;opacity:.78}
+#codexQuota small{margin-top:5px}
+#codexQuota label{display:grid;grid-template-columns:1fr auto;align-items:baseline;font-size:13px;font-weight:650;gap:5px}
+#codexQuota b{font-size:20px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#codexQuota progress,#codexQuota span{grid-column:1/-1}
+#codexQuota progress{width:100%;height:8px;border:0;border-radius:1rem;overflow:hidden;appearance:none;background:#ebe6eb;--fill:#49733e}
+#codexQuota [data-level=high] progress{--fill:#d47210}
+#codexQuota [data-level=full] progress{--fill:#bb3548}
+#codexQuota progress::-webkit-progress-bar{background:#ebe6eb}
+#codexQuota progress::-webkit-progress-value{background:var(--fill);border-radius:1rem}
+#codexQuota progress::-moz-progress-bar{background:var(--fill)}
+#codexQuota .quota-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#codexQuota button{font-size:12px;min-height:38px;padding:8px 12px;line-height:1.3}
+#codexQuota button:disabled{opacity:.65}
+@media(max-width:1250px){#codexQuota{grid-template-columns:1fr 1fr}#codexQuota>div:first-child,#codexQuota .quota-actions{grid-column:1/-1}}
+@media(max-width:550px){#codexQuota{padding:16px;gap:14px;grid-template-columns:1fr}#codexQuota button{padding:7px 9px}}

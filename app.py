@@ -100,6 +100,8 @@ def init_db() -> None:
     from library import initialize
     initialize()
     with connect() as db:
+        import quota_panel
+        quota_panel.install(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
           salt TEXT NOT NULL, password_hash TEXT NOT NULL);
@@ -393,6 +395,11 @@ class Handler(BaseHTTPRequestHandler):
             user = validate_session(value)
             csrf = hmac.new(SECRET.encode(), ("csrf:" + value).encode(), hashlib.sha256).hexdigest() if user else None
             self.send_json({"user": user, "csrf": csrf})
+        elif path == "/api/codex/quota":
+            if self.authorized():
+                import quota_panel
+                with connect() as db:
+                    self.send_json(quota_panel.status(db))
         elif path == "/api/dashboard":
             if self.authorized():
                 with connect() as db:
@@ -503,7 +510,7 @@ class Handler(BaseHTTPRequestHandler):
             if not media_file.exists():
                 return self.error(404, "Vídeo não encontrado")
             self.send_file(media_file,'video/mp4' if media_file.suffix=='.mp4' else 'image/jpeg')
-        elif path in ("/", "/index.html", "/app.js", "/styles.css", "/favicon.svg", "/creative.js", "/creative.css", "/calendar.js", "/leads.js", "/google.js", "/brand.js"):
+        elif path in ("/", "/index.html", "/quota.js", "/quota.css", "/app.js", "/styles.css", "/favicon.svg", "/creative.js", "/creative.css", "/calendar.js", "/leads.js", "/google.js", "/brand.js"):
             filename = "index.html" if path in ("/", "/index.html") else path[1:]
             data = (STATIC / filename).read_bytes()
             mime = ("text/html; charset=utf-8" if filename.endswith(".html") else
@@ -595,7 +602,12 @@ class Handler(BaseHTTPRequestHandler):
             data = self.read_json() if path != "/api/logout" else {}
             if not isinstance(data, dict):
                 raise ValueError("Objeto JSON esperado")
-            if path == "/api/logout":
+            if path in ("/api/codex/quota/refresh","/api/codex/quota/resume"):
+                import quota_panel
+                with connect() as db:
+                    result=quota_panel.request(db,path.endswith("/resume"))
+                self.send_json(result,202)
+            elif path == "/api/logout":
                 self.send_json({"ok": True}, cookie="cml_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" + ("; Secure" if SECURE_COOKIE else ""))
             elif path.startswith('/api/growth/business/'):
                 import business_profile as profile
@@ -845,8 +857,10 @@ class Handler(BaseHTTPRequestHandler):
                     if action == "approve" and row["kind"] in {'post','carousel','reel'} and row["channel"] == "Instagram":
                         from creative_store import content_digest,media_details
                         details=media_details(db,content_id)
-                        if not details or details['review'].get('verdict')!='pass':
-                            raise ValueError('A peça precisa de render e revisão visual antes da aprovação. Solicite uma nova versão à equipe.')
+                        if not details or not details['files'] or details['review'].get('verdict') not in ('pass','revise'):
+                            raise ValueError('A peça precisa de mídia e revisão concluídas.')
+                        if details['review']['verdict']=='revise':
+                            audit(db,'admin','content.editorial_override',f'content:{content_id}','Aprovação humana com ressalvas da equipe. Parecer original preservado.')
                         approved_digest=content_digest(db,content_id)
                     from editorial_calendar import approve_schedule
                     schedule = approve_schedule(db,content_id) if action == "approve" else row["scheduled_at"]

@@ -71,7 +71,7 @@ class CreativeFlow(unittest.TestCase):
                 return super().__call__(role,payload,images)
         runner=Live()
         sources=[dict(title='Pergunta',claim='Observação',question='Como começar?',url='https://example.org/a')]
-        with patch.object(pipeline,'CodexRunner',return_value=runner),patch('editorial.research',return_value=sources),patch('artwork.curate') as curate:
+        with patch.object(pipeline,'CodexRunner',return_value=runner),patch('editorial.research',return_value=sources),patch('editorial.plan',return_value='post'),patch('artwork.curate') as curate:
             samples=[{'period_start':'2026-01-01T00:00:01','groups':[]},
                      {'period_start':'2026-01-01T01:30:00','groups':[]},
                      {'period_start':'2026-01-01T01:31:00','groups':[{'count':10}]}]

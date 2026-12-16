@@ -73,7 +73,7 @@ class CodexRunner:
         check=subprocess.run([self.binary,'login','status'],env=self.env,capture_output=True,text=True,timeout=20)
         if check.returncode or 'Logged in using ChatGPT' not in check.stdout+check.stderr:
             raise RuntimeError('A equipe precisa do Codex autenticado com ChatGPT no executor')
-        self.models=list(dict.fromkeys(filter(None,[os.getenv('CML_CREATIVE_MODEL','gpt-6-sol'),
+        self.models=list(dict.fromkeys(filter(None,[os.getenv('CML_CREATIVE_MODEL','gpt-6.2-sol'),
             os.getenv('CML_CREATIVE_FALLBACK_MODEL','gpt-6.1-sol')])))
         if any(not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}',m) for m in self.models):
             raise RuntimeError('Modelo criativo inválido na configuração do executor')
@@ -83,6 +83,11 @@ class CodexRunner:
         import editorial
         skill=ENGINE/'.agents'/'skills'/f'cml-{role}'/'SKILL.md'
         schema=SCHEMAS[role]
+        if role=='strategist':
+            schema=obj({**schema['properties'],'format':{'type':'string','enum':[payload['context']['kind']]}})
+        if role=='seo-editor' and payload['context']['kind'] in ('post','carousel'):
+            schema=obj({**schema['properties'],'slide2_title':TEXT,'slide2_body':TEXT,'art_invite':TEXT})
+            payload['preflight']='Verifique se a pergunta da capa é respondida na segunda tela. Para carrossel, corrija se necessário em slide2_title e slide2_body. Se faltar convite na arte final, escreva art_invite específico com o CTA configurado. Use strings vazias para campos sem ajustes.'
         if role=='art-director':
             schema=obj({**schema['properties'],'composition':obj({
                 'rhythm':{'type':'string','enum':['compact','balanced','display']},
@@ -118,7 +123,13 @@ class CodexRunner:
             for image in images:
                 args+=['--image',str(image)]
             args+=['-']
-            for index,model in enumerate(self.models):
+            models=self.models
+            if role in ('art-director','motion-director','reviewer'):
+                visual=os.getenv('CML_VISUAL_MODEL','')
+                if visual:
+                    if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}',visual):raise ValueError('Modelo visual inválido')
+                    models=list(dict.fromkeys([visual,*models]))[:2]
+            for index,model in enumerate(models):
                 (work/'answer.json').unlink(missing_ok=True)
                 command=args[:2]+['--model',model]+args[2:]
                 try:
@@ -133,6 +144,7 @@ class CodexRunner:
                     if index+1<len(self.models):
                         continue
                     raise RuntimeError(f'Codex não concluiu a etapa {role}; verifique a sessão e os limites da assinatura')
+                editorial.usage(role,model,run.stdout)
                 value=json.loads((work/'answer.json').read_text())
                 validate(value,schema)
                 with connect() as db:
@@ -160,11 +172,8 @@ def context_for(run):
         planned=db.execute("SELECT scheduled_at FROM editorial_slots WHERE channel='Instagram' AND content_id IS NULL AND scheduled_at>? ORDER BY scheduled_at LIMIT 1",(now(),)).fetchone()
     kind=run['kind']
     if kind=='auto':
-        # 3 carousels, 2 Reels and 2 posts in seven daily positions; one feed item/day.
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-        planned_day=datetime.fromisoformat(planned[0]).astimezone(ZoneInfo(__import__('brand').get()['timezone'])) if planned else datetime.now(ZoneInfo(__import__('brand').get()['timezone']))
-        kind=['carousel','reel','post','carousel','reel','post','carousel'][planned_day.weekday()]
+        from editorial import plan
+        with connect() as db:kind=plan(db)
     return {'brief':run['brief'],'kind':kind,'recent_titles':recent,'feedback':feedback,'aggregate_events':totals,'commercial_learning':commercial,
             'signals':signals,'assets':catalog()['assets'],
             'facts':{**__import__('brand').context(),'brand':__import__('brand').get()['name'],'lp':__import__('brand').get()['cta_url']},
@@ -315,6 +324,8 @@ def execute(run_id,runner=None,renderer=render_piece):
             def node(role,deps):
                 def step(s):
                     output=s['outputs'];context=s['context']
+                    if role=='art-director' and context['kind']=='reel':
+                        return {'outputs':{**output,role:{'direction':output['copywriter']['direction']}}}
                     if role=='motion-director' and context['kind']!='reel':
                         return {}
                     payload={'context':context,'previous':{k:output[k] for k in deps if k in output},'revision_feedback':s['feedback'] if role not in {'analyst','strategist','researcher'} else []}
@@ -322,7 +333,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                         payload={'aggregate_events':context['aggregate_events'],'commercial_learning':context['commercial_learning'],'feedback':context['feedback'],'limitations':context['limits']}
                     if role=='copywriter':
                         payload['format_contract']={'format':context['kind'],'slides':5 if context['kind']=='carousel' else 1 if context['kind']=='post' else 0,
-                          'scenes':5 if context['kind']=='reel' else 0,'reel_duration':20,
+                          'scenes':4 if context['kind']=='reel' else 0,'reel_duration':20,
                           'asset_files':[Path(a['file']).name for a in catalog()['assets']],
                           'instruction':'slides e scenes não usados devem ser []. Preencha todos os campos do schema, usando strings vazias quando não aplicável. Uma ideia por tela; títulos curtos e corpo de até 250 caracteres. Use statement ou quote em páginas de prosa. steps exige lista de 1 a 3 pares [título, descrição]. local exige a lista dos endereços reais. Campos note e small são texto visível ao público, nunca notas internas, ressalvas de pesquisa, instruções ou rótulos como hipótese editorial/situação editorial. Use strings vazias se não há uma mensagem útil ao leitor. Em carrossel, a quinta página usa layout cta e convida explicitamente a preencher o CTA configurado da marca pelo link da bio. Imagens só aparecem em photo, road e road-post; em outros layouts image deve ser vazio. Caption inclui CTA e link da bio. Não inclua observações de produção, menções à IA ou frases dizendo que as imagens não são da marca; não alegue que ilustrações são fotografias reais. Nunca inclua links clicáveis fictícios no Instagram.'}
                     if role=='reviewer':
@@ -332,7 +343,7 @@ def execute(run_id,runner=None,renderer=render_piece):
                     if role=='art-director':
                         payload['layout_contract']='Escolha um asset_id do catálogo. Use photo para fotografia, road para capa ilustrada de carrossel, road-post para post ilustrado. local só é válido se a primeira página já contém dois itens de endereço. statement usa a cor primária. Não use local sem lista.'
                     if role=='motion-director':
-                        payload['motion_contract']='Escolha image para cenas photo (fotografia) ou road (ilustração) entre os nomes de arquivo do catálogo. Use ao menos uma cena com imagem; respeite os elementos pedidos no brief. Para fear, words, question, count e cta, use image vazio. Não altere o sentido da copy. Títulos preferencialmente até 45 caracteres e sub até 80; no máximo 14 a 16 palavras visíveis em uma cena de 4 segundos. Encurte as perguntas, sem colocar frases de seis linhas. Mantenha 4 a 6 cenas e 16 a 35 segundos, sem lacunas. O CTA deve citar o CTA configurado da marca e o link da bio.'
+                        payload['motion_contract']='Escolha image para cenas photo (fotografia) ou road (ilustração) entre os nomes de arquivo do catálogo. Use ao menos uma cena com imagem; respeite os elementos pedidos no brief. Para fear, words, question, count e cta, use image vazio. Não altere o sentido da copy. Títulos preferencialmente até 45 caracteres e sub até 80; no máximo 14 a 16 palavras visíveis em uma cena de 4 segundos. Encurte as perguntas, sem colocar frases de seis linhas. Use 4 cenas de 5 segundos, 20 segundos totais, com ação contínua e transformação visual que explique a resposta, sem lacunas. O CTA deve citar o CTA configurado da marca e o link da bio.'
                     skill=ENGINE/'.agents'/'skills'/f'cml-{role}'/'SKILL.md'
                     skill_hash=hashlib.sha256(skill.read_bytes()).hexdigest()
                     key=digest({'brand':__import__('brand').direction(),'input':payload,'skill':skill_hash,'schema':SCHEMAS[role]});round_number=s['round'] if role not in {'analyst','strategist','researcher'} else 0
@@ -383,6 +394,17 @@ def execute(run_id,runner=None,renderer=render_piece):
                     spec.update(scenes=[dict(scene) for scene in output['motion-director']['scenes']],duration=output['motion-director']['duration'])
                 else:
                     spec['slides']=[dict(x) for x in spec['slides']]
+                    editor=output['seo-editor']
+                    if context['kind']=='carousel' and len(spec['slides'])>=2:
+                        title=editor.get('slide2_title','').strip()
+                        body=editor.get('slide2_body','').strip()
+                        if title and body and len(title)<=100 and len(body)<=250:
+                            spec['slides'][1].update(title=title,body=body)
+                    invite=editor.get('art_invite','').strip()
+                    if invite and len(invite)<=110 and spec['slides']:
+                        last=spec['slides'][-1]
+                        if not last.get('small') and invite.casefold() not in str(last).casefold():
+                            last['small']=invite
                     art=output['art-director']
                     spec['composition']=art.get('composition',{})
                     asset=next((x for x in catalog()['assets'] if x['id']==art['asset_id']),None)

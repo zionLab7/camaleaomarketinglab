@@ -14,6 +14,8 @@
   <script src="/google.js" defer></script>
   <script src="/app.js" defer></script>
   <link rel="stylesheet" href="/creative.css">
+  <link rel="stylesheet" href="/quota.css">
+  <script src="/quota.js" defer></script>
 </head>
 <body>
   <div id="login" class="login-screen" hidden>
@@ -57,6 +59,12 @@
       <div class="page">
         <section id="view-overview" class="view active">
           <div class="hero"><div><div class="eyebrow light">CENTRO DE COMANDO <span class="hero-divider"></span> VISÃO EXECUTIVA</div><h1>O próximo movimento<br><em>começa aqui.</em></h1><p>Uma visão clara das oportunidades, decisões e resultados do marketing da marca.</p><button id="heroCreate" class="button accent">Criar conteúdo <span>↗</span></button></div><div class="hero-graphic" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><span>CL</span><i class="spark s1">✦</i><i class="spark s2">✦</i><i class="spark s3">✦</i></div></div>
+          <section id="codexQuota" aria-label="Uso da conta Codex">
+            <div><strong>Uso do Codex</strong><small role="status">Consultando limites…</small></div>
+            <label data-window="300">5 horas <b>—</b><progress hidden max="100" aria-label="Uso em cinco horas"></progress><span></span></label>
+            <label data-window="10080">Semana <b>—</b><progress hidden max="100" aria-label="Uso semanal"></progress><span></span></label>
+            <div class="quota-actions"><button type="button" data-check class="button ghost">Atualizar</button><button type="button" data-resume class="button dark" title="Retomar somente trabalhos interrompidos por falta de cota">Retomar pendências</button></div>
+          </section>
           <div class="section-head"><div><span class="eyebrow">ÚLTIMOS 30 DIAS</span><h2>O que importa agora</h2></div><span class="section-side">ATUALIZAÇÃO A CADA MINUTO ↗</span></div>
           <div class="metrics"><article class="metric"><span>LEADS</span><strong id="metricLeads">0</strong><small>Contatos atribuídos</small><i>↗</i></article><article class="metric"><span>VENDAS</span><strong id="metricEnrollments">0</strong><small>Conversões registradas</small><i>✦</i></article><article class="metric"><span>CONVERSÃO</span><strong id="metricConversion">0%</strong><small>Vendas / leads</small><i>◎</i></article><article class="metric"><span>EM APROVAÇÃO</span><strong id="metricReview">0</strong><small>Peças aguardando decisão</small><i>◇</i></article></div>
           <div class="overview-grid"><section class="panel chart-panel"><div class="panel-heading"><div><span class="eyebrow">DESEMPENHO</span><h3>Tração nos últimos 14 dias</h3></div><span class="tiny-legend"><b></b> Leads <b></b> Vendas</span></div><div id="overviewChart" class="chart-wrap"></div></section><section class="panel attention-panel"><div class="panel-heading"><div><span class="eyebrow">SUA ATENÇÃO</span><h3>Decisões na mesa</h3></div><span>↗</span></div><div id="attentionList" class="attention-list"></div><button class="text-link" data-goto="approvals">Ver todas as aprovações →</button></section></div>

@@ -21,3 +21,5 @@ A direção da marca e o catálogo da biblioteca são fornecidos explicitamente 
 
 ## Contrato de leitura
 Em cenas de quatro segundos, preferir até 14–16 palavras somando título e apoio. Perguntas curtas, títulos de até 45 caracteres, apoio de até 80. As ilustrações precisam aparecer: selecione tipos road para imagem 3D e photo para fotografia; cenas apenas tipográficas usam image vazio. O encerramento cita explicitamente o CTA configurado da marca pelo link da bio.
+
+Organize a demonstração em quatro trechos consecutivos de cinco segundos. O movimento deve esclarecer a mudança entre causa e resultado. Preserve o referencial, o sentido de deslocamento e a legibilidade em celular. Evite personagens genéricos e animação decorativa sem função.

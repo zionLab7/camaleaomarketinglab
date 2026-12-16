@@ -145,7 +145,9 @@ def editorial(kind: str):
             recent_titles += [item["title"] for item in json.loads(initial.read_text())]
     import editorial as team
     plan=team.blog_plan(recent_titles) if mode=='subscription' else None
-    if mode=='subscription' and not plan:return
+    if mode=='subscription' and not plan:
+        with connect() as db:record_job(db,'editorial_blog','ok','Sem pauta nova verificada para esta rodada')
+        return
     official_text, source_digest = official_context()
     schema = {"type": "object", "additionalProperties": False,
               "required": ["title", "channel", "summary", "body", "source_url"],
@@ -153,6 +155,7 @@ def editorial(kind: str):
                              "summary": {"type": "string"}, "body": {"type": "string"}, "source_url": {"type": "string"}}}
     from brand import get,context
     brand=get();official=brand['sources'][0]
+    commercial_learning['period_start']=str(commercial_learning.get('period_start',''))[:10]
     prompt=("Você é o editor da empresa descrita nos DADOS DE MARCA. Produza UM artigo original no idioma "+brand['locale']+
       ". Artigo de 700 a 1100 palavras em Markdown, subtítulos ##, resposta direta e etapas úteis. "
       "channel deve ser Blog; summary de 120 a 160 caracteres. CTA para "+brand['cta_url']+
@@ -190,31 +193,34 @@ def editorial(kind: str):
             raise RuntimeError("Codex CLI não encontrado")
         env = {key:value for key,value in os.environ.items() if key in {
             'PATH','HOME','CODEX_HOME','TMPDIR','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR'}}
-        subscription_model = os.getenv('CML_BLOG_CODEX_MODEL',os.getenv('CML_CREATIVE_MODEL','gpt-6-sol'))
+        subscription_model = os.getenv('CML_BLOG_CODEX_MODEL',os.getenv('CML_CREATIVE_MODEL','gpt-6.2-sol'))
         if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}',subscription_model):
             raise RuntimeError('Modelo editorial inválido na configuração do executor')
         status = subprocess.run([codex, "login", "status"], text=True, capture_output=True, timeout=15, env=env)
         if status.returncode or "Logged in using ChatGPT" not in (status.stdout + status.stderr):
             raise RuntimeError("Codex CLI deve estar autenticado via ChatGPT no executor")
-        with tempfile.TemporaryDirectory() as tmp:
-            schema_path, result_path = Path(tmp) / "schema.json", Path(tmp) / "result.json"
-            schema_path.write_text(json.dumps(schema))
-            command = [codex, "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
-                       "--model", subscription_model,
-                       "--config", "features.shell_tool=false", "--config", "features.apps=false",
-                       "--config", "features.plugins=false", "--config", "features.multi_agent=false",
-                       "--config", "features.hooks=false", "--config", 'web_search="disabled"',
-                       "--config", "features.image_generation=false", "--config", "features.browser_use=false",
-                       "--config", "features.computer_use=false", "--config", 'model_reasoning_effort="low"',
-                       "--output-schema", str(schema_path), "--output-last-message", str(result_path), "-"]
-            try:
-                run = subprocess.run(command, input=prompt, text=True, capture_output=True, timeout=180, env=env, cwd=tmp)
-            except subprocess.TimeoutExpired:
-                raise RuntimeError('Codex excedeu o tempo da proposta de blog; a rotina tentará novamente') from None
-            if run.returncode or not result_path.exists():
-                team.account_error(run)
-                raise RuntimeError("Codex não concluiu a proposta; verifique a sessão e os limites da assinatura")
-            proposal = json.loads(result_path.read_text())
+        def write_draft():
+            with tempfile.TemporaryDirectory() as tmp:
+                schema_path, result_path = Path(tmp) / "schema.json", Path(tmp) / "result.json"
+                schema_path.write_text(json.dumps(schema))
+                command = [codex, "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+                           "--model", subscription_model,
+                           "--config", "features.shell_tool=false", "--config", "features.apps=false",
+                           "--config", "features.plugins=false", "--config", "features.multi_agent=false",
+                           "--config", "features.hooks=false", "--config", 'web_search="disabled"',
+                           "--config", "features.image_generation=false", "--config", "features.browser_use=false",
+                           "--config", "features.computer_use=false", "--config", 'model_reasoning_effort="low"',
+                           "--json", "--output-schema", str(schema_path), "--output-last-message", str(result_path), "-"]
+                try:
+                    run = subprocess.run(command, input=prompt, text=True, capture_output=True, timeout=180, env=env, cwd=tmp)
+                except subprocess.TimeoutExpired:
+                    raise RuntimeError('Codex excedeu o tempo da proposta de blog; a rotina tentará novamente') from None
+                if run.returncode or not result_path.exists():
+                    team.account_error(run)
+                    raise RuntimeError("Codex não concluiu a proposta; verifique a sessão e os limites da assinatura")
+                team.usage('blog-write',subscription_model,run.stdout)
+                return json.loads(result_path.read_text())
+        proposal=team.checkpoint('blog-write',[subscription_model,prompt,schema],write_draft)
     title, channel = clean(proposal.get("title"), 180), clean(proposal.get("channel"), 30)
     source_url = clean(proposal.get("source_url"), 800)
     if not title or channel != ("Blog" if kind == "blog" else "Instagram") or source_url != official:
@@ -234,8 +240,13 @@ def editorial(kind: str):
     with connect() as db:
         cur = db.execute("INSERT INTO content(kind,title,channel,summary,body,status,source_url,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (kind, title, channel, clean(proposal.get("summary"), 500), body, "review", source_url, now(), now()))
-        from editorial_calendar import reserve
-        reserve(db,cur.lastrowid)
+        from editorial_calendar import blog_slot,ensure_horizon
+        ensure_horizon(db)
+        slot=blog_slot(db)
+        if not slot:raise ValueError('Sem horário disponível para o blog')
+        if db.execute("UPDATE editorial_slots SET content_id=? WHERE channel='Blog' AND scheduled_at=? AND content_id IS NULL",(cur.lastrowid,slot[0])).rowcount!=1:
+            raise ValueError('Vaga de blog indisponível')
+        db.execute("UPDATE content SET scheduled_at=? WHERE id=?",(slot[0],cur.lastrowid))
         db.execute('INSERT INTO article_art VALUES(?,?,?,?)',(cur.lastrowid,cover.name,hashlib.sha256(cover.read_bytes()).hexdigest(),json.dumps(plan)))
         audit(db, "api" if mode == "api" else "codex", "content.create", f"content:{cur.lastrowid}", "Proposta editorial aguardando aprovação humana")
         audit(db, "worker", "content.source_snapshot", f"content:{cur.lastrowid}", f"{now()[:10]} SHA-256 {source_digest}")

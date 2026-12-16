@@ -72,6 +72,29 @@ class AppFlow(unittest.TestCase):
         Image.new('RGB',(1080,1350),'#142c35').save(file)
         with app.connect() as db:register_media(db,cid,{'alt':'Imagem ilustrativa de teste'},[file],{'verdict':'pass'})
 
+    def test_quota_admin_and_csrf(self):
+        cookie,csrf=self.login()
+        path='/api/codex/quota'
+        self.assertEqual(self.request('GET',path)[0],401)
+        self.assertEqual(self.request('POST',path+'/resume',{},cookie)[0],403)
+        self.assertEqual(self.request('POST',path+'/resume',{},cookie,csrf)[0],202)
+        self.assertTrue(self.request('GET',path,cookie=cookie)[1]['resume'])
+
+    def test_advisory_review_preserves_integrity(self):
+        cookie,csrf=self.login()
+        cid=self.request('POST','/api/content',{'kind':'post','title':'Aviso','channel':'Instagram','body':'Legenda'},cookie,csrf)[1]['id']
+        path=f'/api/content/{cid}/'
+        self.attach_reviewed_media(cid)
+        with app.connect() as db:
+            db.execute('UPDATE creative_media SET review_json=? WHERE content_id=?',(json.dumps({'verdict':'revise','issues':['Contraste']}),cid))
+        self.assertEqual(self.request('POST',path+'submit',{},cookie,csrf)[0],200)
+        self.assertEqual(self.request('POST',path+'approve',{},cookie,csrf)[0],200)
+        with app.connect() as db:
+            import creative_store
+            self.assertTrue(creative_store.assert_approved_version(db,cid))
+            self.assertEqual(creative_store.media_details(db,cid)['review']['verdict'],'revise')
+            self.assertTrue(db.execute("select 1 from audit where entity=? and action='content.editorial_override'",('content:'+str(cid),)).fetchone())
+
     def test_white_label_configuration_and_upload_require_auth_and_csrf(self):
         import brand
         self.assertEqual(self.request('GET','/api/brand')[0],401)

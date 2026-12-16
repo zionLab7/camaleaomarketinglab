@@ -39,6 +39,7 @@ function showView(view) {
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function render() {
+  window.dispatchEvent(new Event('codex-dashboard'));
   const d=state.data, s=d.summary;
   $('#metricLeads').textContent=s.leads; $('#metricEnrollments').textContent=s.enrollments;
   $('#metricConversion').textContent=`${s.conversion}%`; $('#metricReview').textContent=s.review;

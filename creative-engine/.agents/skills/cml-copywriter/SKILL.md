@@ -23,3 +23,5 @@ A direção da marca e o catálogo da biblioteca são fornecidos explicitamente 
 Todos os campos de slide são visíveis na arte. Não coloque em note/small ressalvas internas de pesquisa, marcações de hipótese, instruções de composição ou justificativas da revisão. Se não há texto público útil para esses campos, use strings vazias. A legenda contém a mensagem e o CTA, sem observações de produção sobre IA ou sobre as imagens não serem da marca. Não apresente ilustrações como registros reais. A origem fica registrada internamente e na sinalização própria da plataforma. O encerramento de carrossel usa layout cta e um convite explícito para seguir o CTA configurado da marca pelo link da bio.
 
 Fale como a equipe. Responda à pergunta na peça. No carrossel, responda na segunda tela, mostre um exemplo e desenvolva a mesma promessa até o CTA. Não mande o leitor perguntar à própria empresa o que o post deveria ensinar.
+
+Responda à pergunta da capa por completo na segunda tela do carrossel. Para um post único, entregue pergunta, resposta e convite na própria arte. Inclua o próximo passo configurado pela empresa na última tela ou cena e na legenda.

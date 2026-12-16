@@ -37,11 +37,13 @@ function creativeApprovals(){
     if(item.scheduled_at)copy.append(node('p','calendar-status','Programado: '+calendarStamp(item.scheduled_at)+' · São Paulo'));
     appendCreativeMedia(copy,item);
     const social=['post','carousel','reel'].includes(item.kind)&&item.channel==='Instagram';
-    const ready=!social||item.creative_media?.review?.verdict==='pass';
-    if(social&&!ready)copy.append(node('p','creative-warning','Peça do fluxo anterior: solicite uma nova versão para aplicar a direção aprovada da marca.'));
+    const ready=!social||Boolean(item.creative_media?.files?.length&&['pass','revise'].includes(verdict));
+    const advisory=social&&ready&&verdict==='revise';
+    if(advisory)copy.append(node('p','creative-warning','A revisão é consultiva. Você pode aprovar esta versão com as ressalvas acima.'));
+    if(social&&!ready)copy.append(node('p','creative-warning','Falta a mídia ou a revisão desta versão. Confira a produção em Campanhas.'));
     const actions=node('div','approval-actions');
     const text=node('button','text-link','Ver peça e legenda');text.onclick=()=>openReview(item);
-    const yes=node('button','button dark','Aprovar esta versão →');yes.disabled=!ready;yes.onclick=()=>transition(item.id,'approve');
+    const yes=node('button','button dark',advisory?'Aprovar com ressalvas →':'Aprovar esta versão →');yes.disabled=!ready;yes.onclick=()=>transition(item.id,'approve');
     const no=node('button','button ghost','Pedir ajuste');no.onclick=()=>feedbackDialog(item);
     actions.append(text,yes,no);
     if(social){const recreate=node('button','text-link','Solicitar nova versão');recreate.onclick=()=>renderVideo(item.id);actions.append(recreate);}

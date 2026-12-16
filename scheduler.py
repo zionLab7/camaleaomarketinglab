@@ -45,8 +45,6 @@ def tick() -> None:
     if role in {"all", "editorial"}:
         with connect() as db:
             editorial.heartbeat(db)
-            if not editorial.account(db):
-                editorial.resume(db)
             queued=None if editorial.account(db) else db.execute("SELECT id FROM creative_runs WHERE status IN ('queued','running') ORDER BY created_at LIMIT 1").fetchone()
         if queued:
             result=subprocess.run([sys.executable,str(ROOT/'creative_pipeline.py'),queued['id']],timeout=2400)
@@ -58,6 +56,7 @@ def tick() -> None:
             mode = setting(db, "openai_mode", "subscription")
         if mode == "api" or os.getenv("CML_CODEX_ENABLED", "false").lower() == "true":
             for job in ("editorial_post", "editorial_blog"):
+                if queued and job=="editorial_post":continue
                 if job=="editorial_post" and os.getenv("CML_CODEX_ENABLED","false").lower()!="true":continue
                 if job=="editorial_blog" and not __import__("brand").get()["sources"]:continue
                 channel='Instagram' if job=='editorial_post' else 'Blog'
@@ -67,12 +66,14 @@ def tick() -> None:
                     gap=db.execute('SELECT 1 FROM editorial_slots WHERE channel=? AND local_date BETWEEN ? AND ? AND content_id IS NULL AND scheduled_at>? LIMIT 1',(channel,local.date().isoformat(),end,now())).fetchone()
                     latest=db.execute('SELECT status FROM job_runs WHERE job=? ORDER BY id DESC LIMIT 1',(job,)).fetchone()
                     if editorial.account(db) and (job=='editorial_post' or mode!='api'):continue
-                    if job=='editorial_blog' and not due(job,1):continue
+                    retry=False
                     if job=='editorial_blog':
-                        from editorial_calendar import policy
-                        start=local.replace(hour=0,minute=0,second=0,microsecond=0).astimezone(timezone.utc).isoformat()
-                        if db.execute("SELECT count(*) FROM content WHERE kind='blog' AND status!='rejected' AND created_at>=?",(start,)).fetchone()[0]>=policy(db)['Blog']['daily']:continue
-                if gap and (not latest or latest['status']=='ok' or due(job,24)):
+                        from editorial_calendar import blog_slot
+                        import quota_panel
+                        retry=quota_panel.retry_blog(db)
+                        gap=blog_slot(db)
+                        if not retry and not due(job,1):continue
+                if gap and (job=='editorial_blog' or retry or not latest or latest['status']=='ok' or due(job,24)):
                     run(job)
     if role in {"all", "publisher"} and os.getenv("CML_BLOG_PUBLISH_ENABLED", "false").lower() == "true":
         with connect() as db:
@@ -117,6 +118,9 @@ def tick() -> None:
 
 if __name__ == "__main__":
     init_db()
+    if os.getenv("CML_WORKER_ROLE","all") in ("all","editorial") and os.getenv("CML_CODEX_ENABLED","false").lower()=="true":
+        import quota_panel
+        quota_panel.start()
     if os.getenv('CML_WORKER_ROLE','all') in {'all','editorial'}:
         from creative_store import import_seed
         import_seed()
